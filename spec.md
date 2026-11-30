@@ -35,6 +35,10 @@ Trip types: **Airport** = picks up or drops off at JFK, LaGuardia or Newark; **W
 10. For each trip type, what is the average revenue per trip and per hour of trip time?
 11. For each trip type and time band (6-10am, 10am-4pm, 4-8pm, 8pm-6am), what is the revenue per hour of trip time?
 
+**Added by the team (approved by the Spec Lead): a simple projection to support shift planning ahead.**
+
+12. If this year's trend continues, how many trips per day should we expect in each of the three months after the data ends (October, November and December 2026)?
+
 ## Metric definitions
 
 ### Shared rules (apply to every metric unless it says otherwise)
@@ -66,6 +70,7 @@ Trip types: **Airport** = picks up or drops off at JFK, LaGuardia or Newark; **W
 | 9 | Revenue by trip type | Trip count; total revenue; share = trip-type revenue ÷ revenue of all three types | Trip type (3 rows) | Valid trip; period; both zones known | `trip.pickup_zone_id`, `dropoff_zone_id`, `total_amount`, `tip_amount`; `zone.borough` |
 | 10 | Revenue per trip and per trip hour | Total revenue ÷ trip count; total revenue ÷ total trip hours | Trip type (3 rows) | As metric 9 | As metric 9, plus `trip.pickup_at`, `dropoff_at` |
 | 11 | Revenue per trip hour by time band | Total revenue ÷ total trip hours, within each trip type and time band | Trip type × time band (12 rows) | As metric 9 | As metric 10 |
+| 12 | Projected trips per day | Trend = (valid trips started 1 Jan - 30 Sep of the last data year ÷ days in that span) ÷ (the same for the year before); projection for each of the next 3 months = average trips per day in that month a year earlier (metric 7) × trend | Projected month (3 rows: Oct, Nov, Dec 2026) | Valid trip; whole data range | As metric 7 |
 
 ## Data sources
 
@@ -82,7 +87,7 @@ Database `streetfare` on the course server (schema `public`). Every source below
 |---|---|---|
 | 1. When: demand by day and hour | Questions 1, 2, 3 | Date range (1 Oct 2025 - 30 Sep 2026); Trip type (All trips) |
 | 2. Where: zones and routes | Questions 4, 5, 6 | Date range (1 Oct 2025 - 30 Sep 2026); Trip type (All trips); Day type (Weekday) and Time band (4-8pm), which apply to question 5 only |
-| 3. Seasons and holidays | Questions 7, 8 | None: always the full data range, 1 Jan 2023 - 30 Sep 2026 |
+| 3. Seasons and holidays | Questions 7, 8, 12 (the projection is labelled as a projection, not data) | None: always the full data range, 1 Jan 2023 - 30 Sep 2026 |
 | 4. Money by trip type | Questions 9, 10, 11 | Date range (1 Oct 2025 - 30 Sep 2026) |
 
 - Filters are dropdowns and date pickers only; the reader never types SQL. The date range cannot go outside 1 Jan 2023 - 30 Sep 2026.
@@ -109,7 +114,12 @@ Values were read from the database on 2026-11-30 for a fixed, complete date rang
 - **AC-15** (question 9): Given a date range of 1 Jan to 31 Dec 2024, when the reader opens screen 4, then Airport shows 26,578 trips, Outer boroughs 260,162 and Within Manhattan 359,212.
 - **AC-16** (question 10): Given the 12-month range, when the reader opens screen 4, then revenue per trip is $42.72 (Airport), $18.22 (Within Manhattan) and $26.94 (Outer boroughs), and revenue per trip hour is $121.48, $82.04 and $77.95 respectively.
 - **AC-17** (question 11): Given the 12-month range, when the reader opens screen 4, then the revenue-per-hour table has 12 rows (3 trip types x 4 time bands) and Airport's highest band is 6-10am at $136.07 per trip hour.
+- **AC-18** (question 12): Given screen 3, when the reader opens it, then the projection shows a trend factor of 0.8627 (13.7% fewer trips per day in Jan-Sep 2026 than Jan-Sep 2025) and projected trips per day of 1,363 for October 2026, 1,336 for November and 1,327 for December, labelled as a projection.
 
 ## Out of scope
 
 - **Major events** (brief question 3): the trip records carry no event dates, so any event analysis would rest on dates the team picks by hand. Seasons and holidays are covered instead.
+- **Tips and payment analysis:** no tip figures and no breakdowns by payment type, rate code or `trip_type_id`. Cash tips are never recorded, and 7.7% of trips (about $5.8 million) lack payment details.
+- **Driver and vendor performance:** no per-driver or per-vendor figures. The data has no driver ID, and the decision is about when and where drivers work, not who.
+- **Maps, live data, and distance or speed figures:** zones are shown as ranked, named lists, not on a map (the database holds no zone boundaries), the data is not live, and no figure uses `distance_miles` or trip speed, because distances are unreliable (4.7% are zero, some impossible).
+- **Forecasting beyond question 12:** the only projection is the simple trend in question 12. No forecasting model, no projections by zone, hour or trip type, and no projections beyond December 2026.
