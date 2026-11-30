@@ -90,6 +90,26 @@ Database `streetfare` on the course server (schema `public`). Every source below
 
 ## Acceptance criteria
 
+Values were read from the database on 2026-11-30 for a fixed, complete date range, so new data cannot change them. "12-month range" means a date range of 1 Oct 2025 to 30 Sep 2026. Averages show one decimal, counts whole numbers, money per trip or hour in cents, revenue totals in whole dollars, shares one decimal. Every figure also gets a reconciliation test against an independent SQL answer.
+
+- **AC-1** (question 1): Given the 12-month range and Trip type All trips, when the reader opens screen 1, then the heat map has 168 slots (7 days x 24 hours) and Thursday 5pm shows 135.7 average trips per hour.
+- **AC-2** (question 1): Given the 12-month range and Trip type Airport, when the reader opens screen 1, then Thursday 5pm shows 10.9 average trips per hour and is the busiest slot.
+- **AC-3** (question 1): Given screen 1, when the reader opens the date range picker, then it allows no date before 1 Jan 2023 or after 30 Sep 2026.
+- **AC-4** (question 2): Given the 12-month range and Trip type All trips, when the reader opens screen 1, then the busiest-slots list has 10 rows headed by Thursday 5pm (135.7), and the quietest-slots list has 10 rows headed by Tuesday 3am (3.2).
+- **AC-5** (question 3): Given the 12-month range and Trip type All trips, when the reader opens screen 1, then the weekday curve peaks at 5pm with 124.5 average trips per hour and the weekend curve peaks at 6pm with 83.5.
+- **AC-6** (question 4): Given the 12-month range and Trip type All trips, when the reader opens screen 2, then the top pickup zone is zone 74, East Harlem North (Manhattan), with 135,589 trips, the top drop-off zone is zone 75, East Harlem South, with 30,507 trips, and neither list contains zone 264 or 265.
+- **AC-7** (question 4): Given the 12-month range and Trip type Airport, when the reader opens screen 2, then the top pickup zone is zone 82 with 5,052 trips.
+- **AC-8** (question 5): Given the 12-month range, Trip type All trips, Day type Weekday and Time band 4-8pm, when the reader opens screen 2, then the top pickup zone is zone 74 with 85.3 average trips per day, followed by zone 75 with 84.2.
+- **AC-9** (question 5): Given screen 2, when the reader changes Day type or Time band, then only the question 5 table changes; the question 4 and question 6 figures stay the same.
+- **AC-10** (question 6): Given the 12-month range and Trip type All trips, when the reader opens screen 2, then the top route is zone 74 to zone 75 with 21,312 trips, a 4.1% share of trips with both zones known.
+- **AC-11** (question 7): Given screen 3, when the reader opens it, then the monthly view has 45 months (Jan 2023 to Sep 2026) and January 2025 shows 1,542 average trips per day.
+- **AC-12** (question 7): Given any date range or trip type chosen on screens 1, 2 or 4, when the reader opens screen 3, then it has no filters and its figures are unchanged.
+- **AC-13** (question 8): Given screen 3, when the reader opens it, then Independence Day 2025 (Friday 4 Jul) shows -38.7% against other Fridays in July 2025, and Christmas 2025 (Thursday 25 Dec) shows -60.6% against other Thursdays in December 2025.
+- **AC-14** (question 9): Given the 12-month range, when the reader opens screen 4, then the three trip types total 514,757 trips; Outer boroughs shows 218,640 trips, $5,890,193 revenue and a 50.2% share; Within Manhattan 278,000 trips, $5,066,181 and 43.2%; Airport 18,117 trips, $773,877 and 6.6%.
+- **AC-15** (question 9): Given a date range of 1 Jan to 31 Dec 2024, when the reader opens screen 4, then Airport shows 26,578 trips, Outer boroughs 260,162 and Within Manhattan 359,212.
+- **AC-16** (question 10): Given the 12-month range, when the reader opens screen 4, then revenue per trip is $42.72 (Airport), $18.22 (Within Manhattan) and $26.94 (Outer boroughs), and revenue per trip hour is $121.48, $82.04 and $77.95 respectively.
+- **AC-17** (question 11): Given the 12-month range, when the reader opens screen 4, then the revenue-per-hour table has 12 rows (3 trip types x 4 time bands) and Airport's highest band is 6-10am at $136.07 per trip hour.
+
 ## Out of scope
 
 - **Major events** (brief question 3): the trip records carry no event dates, so any event analysis would rest on dates the team picks by hand. Seasons and holidays are covered instead.
