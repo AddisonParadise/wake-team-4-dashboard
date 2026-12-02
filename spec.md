@@ -35,9 +35,7 @@ Trip types: **Airport** = picks up or drops off at JFK, LaGuardia or Newark; **W
 10. For each trip type, what is the average revenue per trip and per hour of trip time?
 11. For each trip type and time band (6-10am, 10am-4pm, 4-8pm, 8pm-6am), what is the revenue per hour of trip time?
 
-**Added by the team (approved by the Spec Lead): a simple projection to support shift planning ahead.**
-
-12. If this year's trend continues, how many trips per day should we expect in each of the three months after the data ends (October, November and December 2026)?
+12. *Removed on 2026-12-02 by the Spec Lead: the demand projection was dropped so the dashboard shows recorded data only. The number is not reused.*
 
 **Added by the team (approved by the Spec Lead), for brief question 2: a map of where trips start and end.**
 
@@ -79,7 +77,7 @@ Trip types: **Airport** = picks up or drops off at JFK, LaGuardia or Newark; **W
 | 9 | Revenue by trip type | Trip count; total revenue; share = trip-type revenue ÷ revenue of all three types | Trip type (3 rows) | Valid trip; period; both zones known | `trip.pickup_zone_id`, `dropoff_zone_id`, `total_amount`, `tip_amount`; `zone.borough` |
 | 10 | Revenue per trip and per trip hour | Total revenue ÷ trip count; total revenue ÷ total trip hours | Trip type (3 rows) | As metric 9 | As metric 9, plus `trip.pickup_at`, `dropoff_at` |
 | 11 | Revenue per trip hour by time band | Total revenue ÷ total trip hours, within each trip type and time band | Trip type × time band (12 rows) | As metric 9 | As metric 10 |
-| 12 | Projected trips per day | Trend = (valid trips started 1 Jan - 30 Sep of the last data year ÷ days in that span) ÷ (the same for the year before); projection for each of the next 3 months = average trips per day in that month a year earlier (metric 7) × trend | Projected month (3 rows: Oct, Nov, Dec 2026) | Valid trip; whole data range | As metric 7 |
+| 12 | *Removed (was: projected trips per day)* | n/a | n/a | n/a | n/a |
 | 13 | Trips by zone for the map | Count of valid trips by `pickup_zone_id` (or by `dropoff_zone_id`, as the reader chooses), for every known zone; each zone is shaded by its count on the zone-boundary map. Zones 56 and 57 are drawn as one area (Corona) and zones 103, 104 and 105 as one area (Governor's, Ellis and Liberty Islands), with their trips added together, because the city's boundary file cannot tell them apart; all other metrics still count them separately | Map area (260 areas) | Valid trip; period; known zone; trip type; pickups or drop-offs | `trip.pickup_zone_id`, `dropoff_zone_id`; `zone.zone_id`, `zone_name`, `borough`; zone boundary file |
 | 14 | Average trip speed by hour slot | Sum of `distance_miles` ÷ sum of trip hours, over speed trips started in the slot | Day of week × hour (168 rows; a slot with no trips shows blank, not 0) | Speed trip; period; trip type | `trip.distance_miles`, `pickup_at`, `dropoff_at`, `total_amount` (plus `pickup_zone_id`, `dropoff_zone_id`, `zone.borough` when a trip type is chosen) |
 
@@ -99,7 +97,7 @@ Database `streetfare` on the course server (schema `public`). Every source below
 |---|---|---|
 | 1. When: demand and speed by day and hour | Questions 1, 2, 3, 14 | Date range (1 Oct 2025 - 30 Sep 2026); Trip type (All trips) |
 | 2. Where: zones and routes | Questions 4, 5, 6, 13 | Date range (1 Oct 2025 - 30 Sep 2026); Trip type (All trips); Day type (Weekday) and Time band (4-8pm), which apply to question 5 only; Map shows (Pickups or Drop-offs; default Pickups), which applies to the map only |
-| 3. Seasons and holidays | Questions 7, 8, 12 (the projection is labelled as a projection, not data) | None: always the full data range, 1 Jan 2023 - 30 Sep 2026 |
+| 3. Seasons and holidays | Questions 7, 8 | None: always the full data range, 1 Jan 2023 - 30 Sep 2026 |
 | 4. Money by trip type | Questions 9, 10, 11 | Date range (1 Oct 2025 - 30 Sep 2026) |
 
 - Filters are dropdowns and date pickers only; the reader never types SQL. The date range cannot go outside 1 Jan 2023 - 30 Sep 2026.
@@ -126,7 +124,7 @@ Values were read from the database on 2026-11-30 and recomputed on 2026-12-02 wi
 - **AC-15** (question 9): Given a date range of 1 Jan to 31 Dec 2024, when the reader opens screen 4, then Airport shows 26,268 trips, Outer boroughs 249,299 and Within Manhattan 355,410.
 - **AC-16** (question 10): Given the 12-month range, when the reader opens screen 4, then revenue per trip is $42.64 (Airport), $18.25 (Within Manhattan) and $26.78 (Outer boroughs), and revenue per trip hour is $119.88, $81.44 and $74.11 respectively.
 - **AC-17** (question 11): Given the 12-month range, when the reader opens screen 4, then the revenue-per-hour table has 12 rows (3 trip types x 4 time bands) and Airport's highest band is 6-10am at $134.20 per trip hour.
-- **AC-18** (question 12): Given screen 3, when the reader opens it, then the projection shows a trend factor of 0.8643 (13.6% fewer trips per day in Jan-Sep 2026 than Jan-Sep 2025) and projected trips per day of 1,327 for October 2026, 1,300 for November and 1,291 for December, labelled as a projection.
+- **AC-18**: *Removed on 2026-12-02 with question 12 (the demand projection). The ID is not reused.*
 - **AC-19** (question 13): Given the 12-month range, Trip type All trips and Map shows Pickups, when the reader opens screen 2, then the map has 260 shaded zone areas totalling 506,609 trips, zone 74 (East Harlem North) is the darkest with 134,715, the merged Corona area (zones 56 and 57) shows 611, and zones 264 and 265 do not appear.
 - **AC-20** (question 13): Given the 12-month range and Trip type All trips, when the reader switches Map shows to Drop-offs, then the map totals 502,568 trips, zone 75 (East Harlem South) is the darkest with 30,067, the merged Corona area shows 1,870, and no other figure on screen 2 changes.
 - **AC-21** (question 14): Given the 12-month range and Trip type All trips, when the reader opens screen 1, then the speed view has 168 slots, the slowest is Wednesday 4pm at 9.6 mph, the fastest is Wednesday 4am at 20.6 mph, and Thursday 5pm shows 9.8 mph.
@@ -139,4 +137,4 @@ Values were read from the database on 2026-11-30 and recomputed on 2026-12-02 wi
 - **Driver and vendor performance:** no per-driver or per-vendor figures. The data has no driver ID, and the decision is about when and where drivers work, not who.
 - **Street-level maps and live data:** the only map is the zone-level map in question 13 (no street maps, no Google Maps, no routes drawn on a map), and the data is not live.
 - **Other distance and speed figures (deferred, not dropped):** apart from speed by hour slot (question 14), no figure in this build reports distance or speed (`trip.distance_miles` is otherwise used only to drop trips over 300 miles from every figure), because distances are unreliable (about 4.7% are zero, 1,098 are over 100 miles, the longest claims 278,990). The column stays in the database and may be used later, for example in Make it yours, provided the team first agrees a cleaning rule for implausible distances, writes it into this spec, and gives each new figure a reconciliation test.
-- **Forecasting beyond question 12:** the only projection is the simple trend in question 12. No forecasting model, no projections by zone, hour or trip type, and no projections beyond December 2026.
+- **Forecasting and projections:** the dashboard shows recorded trips only (1 Jan 2023 to 30 Sep 2026). No projections, trend extrapolations or forecasting models.
