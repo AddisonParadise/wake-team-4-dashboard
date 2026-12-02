@@ -43,6 +43,10 @@ Trip types: **Airport** = picks up or drops off at JFK, LaGuardia or Newark; **W
 
 13. On a map of New York City, how many trips start (or end) in each taxi zone?
 
+**Added by the team (approved by the Spec Lead), for brief question 1: when traffic slows drivers down.**
+
+14. For each day of the week and hour of the day, what is the average trip speed in miles per hour?
+
 ## Metric definitions
 
 ### Shared rules (apply to every metric unless it says otherwise)
@@ -57,6 +61,7 @@ Trip types: **Airport** = picks up or drops off at JFK, LaGuardia or Newark; **W
 | Trip type | **Airport** if pickup or drop-off zone is 1 (Newark), 132 (JFK) or 138 (LaGuardia); otherwise **Within Manhattan** if both zones are in borough Manhattan; otherwise **Outer boroughs**. Both zones must be known. **Trip type filter** (metrics 1-6): default *All trips* applies no trip-type rule; choosing a type keeps only valid trips of that type. |
 | Revenue | `total_amount - tip_amount`: everything the rider paid except tips, because cash tips are never recorded. |
 | Trip hours | `(dropoff_at - pickup_at)` in hours. |
+| Speed trips | Valid trips with `distance_miles > 0`. Used only for metric 14; zero-distance trips (about 4.7%) would wrongly pull speeds down. Speed is total miles ÷ total hours, not an average of each trip's speed, so the few impossible speeds in the data barely move it. |
 | Holidays | New Year's Day (1 Jan), Memorial Day (last Monday in May), Independence Day (4 Jul), Labor Day (first Monday in Sep), Thanksgiving (fourth Thursday in Nov), Christmas (25 Dec), on the actual date, for every year in the data. |
 
 ### Metrics
@@ -76,6 +81,7 @@ Trip types: **Airport** = picks up or drops off at JFK, LaGuardia or Newark; **W
 | 11 | Revenue per trip hour by time band | Total revenue ÷ total trip hours, within each trip type and time band | Trip type × time band (12 rows) | As metric 9 | As metric 10 |
 | 12 | Projected trips per day | Trend = (valid trips started 1 Jan - 30 Sep of the last data year ÷ days in that span) ÷ (the same for the year before); projection for each of the next 3 months = average trips per day in that month a year earlier (metric 7) × trend | Projected month (3 rows: Oct, Nov, Dec 2026) | Valid trip; whole data range | As metric 7 |
 | 13 | Trips by zone for the map | Count of valid trips by `pickup_zone_id` (or by `dropoff_zone_id`, as the reader chooses), for every known zone; each zone is shaded by its count on the zone-boundary map. Zones 56 and 57 are drawn as one area (Corona) and zones 103, 104 and 105 as one area (Governor's, Ellis and Liberty Islands), with their trips added together, because the city's boundary file cannot tell them apart; all other metrics still count them separately | Map area (260 areas) | Valid trip; period; known zone; trip type; pickups or drop-offs | `trip.pickup_zone_id`, `dropoff_zone_id`; `zone.zone_id`, `zone_name`, `borough`; zone boundary file |
+| 14 | Average trip speed by hour slot | Sum of `distance_miles` ÷ sum of trip hours, over speed trips started in the slot | Day of week × hour (168 rows; a slot with no trips shows blank, not 0) | Speed trip; period; trip type | `trip.distance_miles`, `pickup_at`, `dropoff_at`, `total_amount` (plus `pickup_zone_id`, `dropoff_zone_id`, `zone.borough` when a trip type is chosen) |
 
 ## Data sources
 
@@ -83,7 +89,7 @@ Database `streetfare` on the course server (schema `public`). Every source below
 
 | Table | One row per | Columns used |
 |---|---|---|
-| `trip` | One cab trip, meter on to meter off (2,421,766 rows, 1 Jan 2023 to 30 Sep 2026) | `trip_id`, `pickup_at`, `dropoff_at`, `pickup_zone_id`, `dropoff_zone_id`, `distance_miles` (valid-trip rule only), `total_amount`, `tip_amount` |
+| `trip` | One cab trip, meter on to meter off (2,421,766 rows, 1 Jan 2023 to 30 Sep 2026) | `trip_id`, `pickup_at`, `dropoff_at`, `pickup_zone_id`, `dropoff_zone_id`, `distance_miles` (valid-trip rule; speed in metric 14), `total_amount`, `tip_amount` |
 | `zone` | One taxi zone (265 rows) | `zone_id`, `zone_name`, `borough` |
 | Zone boundary file (not in the database) | One taxi zone outline (263 shapes) | `locationid` (matches `zone.zone_id`), `zone`, `borough`, outline. Source: NYC Taxi & Limousine Commission, "NYC Taxi Zones", NYC Open Data dataset `8meu-9t5y`, downloaded as GeoJSON on 2026-12-02 and stored at `data/taxi_zones.geojson` (outlines simplified to about 5 m and rounded to 5 decimal places: 455 KB instead of 3.9 MB; all 263 shapes and 260 zone numbers kept). Zones 264 and 265 have no outline. The file labels zone 57's outline as 56 and zones 104 and 105's as 103, hence the merged map areas in metric 13. |
 
@@ -91,7 +97,7 @@ Database `streetfare` on the course server (schema `public`). Every source below
 
 | Screen | Answers | Filters (default) |
 |---|---|---|
-| 1. When: demand by day and hour | Questions 1, 2, 3 | Date range (1 Oct 2025 - 30 Sep 2026); Trip type (All trips) |
+| 1. When: demand and speed by day and hour | Questions 1, 2, 3, 14 | Date range (1 Oct 2025 - 30 Sep 2026); Trip type (All trips) |
 | 2. Where: zones and routes | Questions 4, 5, 6, 13 | Date range (1 Oct 2025 - 30 Sep 2026); Trip type (All trips); Day type (Weekday) and Time band (4-8pm), which apply to question 5 only; Map shows (Pickups or Drop-offs; default Pickups), which applies to the map only |
 | 3. Seasons and holidays | Questions 7, 8, 12 (the projection is labelled as a projection, not data) | None: always the full data range, 1 Jan 2023 - 30 Sep 2026 |
 | 4. Money by trip type | Questions 9, 10, 11 | Date range (1 Oct 2025 - 30 Sep 2026) |
@@ -123,6 +129,8 @@ Values were read from the database on 2026-11-30 and recomputed on 2026-12-02 wi
 - **AC-18** (question 12): Given screen 3, when the reader opens it, then the projection shows a trend factor of 0.8628 (13.7% fewer trips per day in Jan-Sep 2026 than Jan-Sep 2025) and projected trips per day of 1,363 for October 2026, 1,336 for November and 1,327 for December, labelled as a projection.
 - **AC-19** (question 13): Given the 12-month range, Trip type All trips and Map shows Pickups, when the reader opens screen 2, then the map has 260 shaded zone areas totalling 521,668 trips, zone 74 (East Harlem North) is the darkest with 135,581, the merged Corona area (zones 56 and 57) shows 724, and zones 264 and 265 do not appear.
 - **AC-20** (question 13): Given the 12-month range and Trip type All trips, when the reader switches Map shows to Drop-offs, then the map totals 515,042 trips, zone 75 (East Harlem South) is the darkest with 30,505, the merged Corona area shows 1,951, and no other figure on screen 2 changes.
+- **AC-21** (question 14): Given the 12-month range and Trip type All trips, when the reader opens screen 1, then the speed view has 168 slots, the slowest is Wednesday 4pm at 9.6 mph, the fastest is Wednesday 4am at 20.6 mph, and Thursday 5pm shows 9.8 mph.
+- **AC-22** (question 14): Given the 12-month range and Trip type Airport, when the reader opens screen 1, then Thursday 5pm shows 16.3 mph, and the one slot with no airport trips shows blank rather than 0.
 
 ## Out of scope
 
@@ -130,5 +138,5 @@ Values were read from the database on 2026-11-30 and recomputed on 2026-12-02 wi
 - **Tips and payment analysis:** no tip figures and no breakdowns by payment type, rate code or `trip_type_id`. Cash tips are never recorded, and 7.7% of trips (about $5.8 million) lack payment details.
 - **Driver and vendor performance:** no per-driver or per-vendor figures. The data has no driver ID, and the decision is about when and where drivers work, not who.
 - **Street-level maps and live data:** the only map is the zone-level map in question 13 (no street maps, no Google Maps, no routes drawn on a map), and the data is not live.
-- **Distance and speed figures (deferred, not dropped):** no figure in this build reports distance or trip speed (`trip.distance_miles` is used only to drop trips over 300 miles from every figure), because distances are unreliable (about 4.7% are zero, 1,098 are over 100 miles, the longest claims 278,990). The column stays in the database and may be used later, for example in Make it yours, provided the team first agrees a cleaning rule for implausible distances, writes it into this spec, and gives each new figure a reconciliation test.
+- **Other distance and speed figures (deferred, not dropped):** apart from speed by hour slot (question 14), no figure in this build reports distance or speed (`trip.distance_miles` is otherwise used only to drop trips over 300 miles from every figure), because distances are unreliable (about 4.7% are zero, 1,098 are over 100 miles, the longest claims 278,990). The column stays in the database and may be used later, for example in Make it yours, provided the team first agrees a cleaning rule for implausible distances, writes it into this spec, and gives each new figure a reconciliation test.
 - **Forecasting beyond question 12:** the only projection is the simple trend in question 12. No forecasting model, no projections by zone, hour or trip type, and no projections beyond December 2026.
