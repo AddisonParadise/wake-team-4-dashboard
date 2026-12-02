@@ -85,7 +85,7 @@ Database `streetfare` on the course server (schema `public`). Every source below
 |---|---|---|
 | `trip` | One cab trip, meter on to meter off (2,421,766 rows, 1 Jan 2023 to 30 Sep 2026) | `trip_id`, `pickup_at`, `dropoff_at`, `pickup_zone_id`, `dropoff_zone_id`, `total_amount`, `tip_amount` |
 | `zone` | One taxi zone (265 rows) | `zone_id`, `zone_name`, `borough` |
-| Zone boundary file (not in the database) | One taxi zone outline (263 shapes) | `locationid` (matches `zone.zone_id`), `zone`, `borough`, outline. Source: NYC Taxi & Limousine Commission, "NYC Taxi Zones", NYC Open Data dataset `8meu-9t5y`, downloaded as GeoJSON on 2026-12-02 and stored in the repository (simplified to keep the file small). Zones 264 and 265 have no outline. The file labels zone 57's outline as 56 and zones 104 and 105's as 103, hence the merged map areas in metric 13. |
+| Zone boundary file (not in the database) | One taxi zone outline (263 shapes) | `locationid` (matches `zone.zone_id`), `zone`, `borough`, outline. Source: NYC Taxi & Limousine Commission, "NYC Taxi Zones", NYC Open Data dataset `8meu-9t5y`, downloaded as GeoJSON on 2026-12-02 and stored at `data/taxi_zones.geojson` (outlines simplified to about 5 m and rounded to 5 decimal places: 455 KB instead of 3.9 MB; all 263 shapes and 260 zone numbers kept). Zones 264 and 265 have no outline. The file labels zone 57's outline as 56 and zones 104 and 105's as 103, hence the merged map areas in metric 13. |
 
 ## Screens and interactions
 
