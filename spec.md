@@ -49,7 +49,7 @@ Trip types: **Airport** = picks up or drops off at JFK, LaGuardia or Newark; **W
 
 | Term | Definition |
 |---|---|
-| Valid trip | A row of `trip` with `total_amount > 0`, `dropoff_at > pickup_at`, and `dropoff_at - pickup_at <= 3 hours`. Removes voids, refunds, disputes, and impossible times. |
+| Valid trip | A row of `trip` with `total_amount > 0`, `dropoff_at > pickup_at`, `dropoff_at - pickup_at <= 3 hours`, and `distance_miles <= 300`. Removes voids, refunds, disputes, impossible times, and impossible distances (1,054 trips over 300 miles). |
 | Period | Trips whose `pickup_at` falls between a start and an end date, inclusive. Default: the latest 12 months in the data, 1 Oct 2025 to 30 Sep 2026. |
 | Day of week, hour | From `pickup_at` (local New York time as stored). Weekday = Monday to Friday; weekend = Saturday and Sunday. |
 | Time band | By pickup hour: 6-10am = hours 6-9; 10am-4pm = 10-15; 4-8pm = 16-19; 8pm-6am = 20-23 and 0-5. |
@@ -83,7 +83,7 @@ Database `streetfare` on the course server (schema `public`). Every source below
 
 | Table | One row per | Columns used |
 |---|---|---|
-| `trip` | One cab trip, meter on to meter off (2,421,766 rows, 1 Jan 2023 to 30 Sep 2026) | `trip_id`, `pickup_at`, `dropoff_at`, `pickup_zone_id`, `dropoff_zone_id`, `total_amount`, `tip_amount` |
+| `trip` | One cab trip, meter on to meter off (2,421,766 rows, 1 Jan 2023 to 30 Sep 2026) | `trip_id`, `pickup_at`, `dropoff_at`, `pickup_zone_id`, `dropoff_zone_id`, `distance_miles` (valid-trip rule only), `total_amount`, `tip_amount` |
 | `zone` | One taxi zone (265 rows) | `zone_id`, `zone_name`, `borough` |
 | Zone boundary file (not in the database) | One taxi zone outline (263 shapes) | `locationid` (matches `zone.zone_id`), `zone`, `borough`, outline. Source: NYC Taxi & Limousine Commission, "NYC Taxi Zones", NYC Open Data dataset `8meu-9t5y`, downloaded as GeoJSON on 2026-12-02 and stored at `data/taxi_zones.geojson` (outlines simplified to about 5 m and rounded to 5 decimal places: 455 KB instead of 3.9 MB; all 263 shapes and 260 zone numbers kept). Zones 264 and 265 have no outline. The file labels zone 57's outline as 56 and zones 104 and 105's as 103, hence the merged map areas in metric 13. |
 
@@ -101,28 +101,28 @@ Database `streetfare` on the course server (schema `public`). Every source below
 
 ## Acceptance criteria
 
-Values were read from the database on 2026-11-30 for a fixed, complete date range, so new data cannot change them. "12-month range" means a date range of 1 Oct 2025 to 30 Sep 2026. Averages show one decimal, counts whole numbers, money per trip or hour in cents, revenue totals in whole dollars, shares one decimal. Every figure also gets a reconciliation test against an independent SQL answer.
+Values were read from the database on 2026-11-30 and recomputed on 2026-12-02 with the 300-mile valid-trip rule, for a fixed, complete date range, so new data cannot change them. "12-month range" means a date range of 1 Oct 2025 to 30 Sep 2026. Averages show one decimal, counts whole numbers, money per trip or hour in cents, revenue totals in whole dollars, shares one decimal. Every figure also gets a reconciliation test against an independent SQL answer.
 
 - **AC-1** (question 1): Given the 12-month range and Trip type All trips, when the reader opens screen 1, then the heat map has 168 slots (7 days x 24 hours) and Thursday 5pm shows 135.7 average trips per hour.
 - **AC-2** (question 1): Given the 12-month range and Trip type Airport, when the reader opens screen 1, then Thursday 5pm shows 10.9 average trips per hour and is the busiest slot.
 - **AC-3** (question 1): Given screen 1, when the reader opens the date range picker, then it allows no date before 1 Jan 2023 or after 30 Sep 2026.
 - **AC-4** (question 2): Given the 12-month range and Trip type All trips, when the reader opens screen 1, then the busiest-slots list has 10 rows headed by Thursday 5pm (135.7), and the quietest-slots list has 10 rows headed by Tuesday 3am (3.2).
-- **AC-5** (question 3): Given the 12-month range and Trip type All trips, when the reader opens screen 1, then the weekday curve peaks at 5pm with 124.5 average trips per hour and the weekend curve peaks at 6pm with 83.5.
-- **AC-6** (question 4): Given the 12-month range and Trip type All trips, when the reader opens screen 2, then the top pickup zone is zone 74, East Harlem North (Manhattan), with 135,589 trips, the top drop-off zone is zone 75, East Harlem South, with 30,507 trips, and neither list contains zone 264 or 265.
+- **AC-5** (question 3): Given the 12-month range and Trip type All trips, when the reader opens screen 1, then the weekday curve peaks at 5pm with 124.4 average trips per hour and the weekend curve peaks at 6pm with 83.5.
+- **AC-6** (question 4): Given the 12-month range and Trip type All trips, when the reader opens screen 2, then the top pickup zone is zone 74, East Harlem North (Manhattan), with 135,581 trips, the top drop-off zone is zone 75, East Harlem South, with 30,505 trips, and neither list contains zone 264 or 265.
 - **AC-7** (question 4): Given the 12-month range and Trip type Airport, when the reader opens screen 2, then the top pickup zone is zone 82 with 5,052 trips.
 - **AC-8** (question 5): Given the 12-month range, Trip type All trips, Day type Weekday and Time band 4-8pm, when the reader opens screen 2, then the top pickup zone is zone 74 with 85.3 average trips per day, followed by zone 75 with 84.2.
 - **AC-9** (question 5): Given screen 2, when the reader changes Day type or Time band, then only the question 5 table changes; the question 4 and question 6 figures and the map stay the same.
 - **AC-10** (question 6): Given the 12-month range and Trip type All trips, when the reader opens screen 2, then the top route is zone 74 to zone 75 with 21,312 trips, a 4.1% share of trips with both zones known.
-- **AC-11** (question 7): Given screen 3, when the reader opens it, then the monthly view has 45 months (Jan 2023 to Sep 2026) and January 2025 shows 1,542 average trips per day.
+- **AC-11** (question 7): Given screen 3, when the reader opens it, then the monthly view has 45 months (Jan 2023 to Sep 2026) and January 2025 shows 1,541 average trips per day.
 - **AC-12** (question 7): Given any date range or trip type chosen on screens 1, 2 or 4, when the reader opens screen 3, then it has no filters and its figures are unchanged.
 - **AC-13** (question 8): Given screen 3, when the reader opens it, then Independence Day 2025 (Friday 4 Jul) shows -38.7% against other Fridays in July 2025, and Christmas 2025 (Thursday 25 Dec) shows -60.6% against other Thursdays in December 2025.
-- **AC-14** (question 9): Given the 12-month range, when the reader opens screen 4, then the three trip types total 514,757 trips; Outer boroughs shows 218,640 trips, $5,890,193 revenue and a 50.2% share; Within Manhattan 278,000 trips, $5,066,181 and 43.2%; Airport 18,117 trips, $773,877 and 6.6%.
-- **AC-15** (question 9): Given a date range of 1 Jan to 31 Dec 2024, when the reader opens screen 4, then Airport shows 26,578 trips, Outer boroughs 260,162 and Within Manhattan 359,212.
-- **AC-16** (question 10): Given the 12-month range, when the reader opens screen 4, then revenue per trip is $42.72 (Airport), $18.22 (Within Manhattan) and $26.94 (Outer boroughs), and revenue per trip hour is $121.48, $82.04 and $77.95 respectively.
-- **AC-17** (question 11): Given the 12-month range, when the reader opens screen 4, then the revenue-per-hour table has 12 rows (3 trip types x 4 time bands) and Airport's highest band is 6-10am at $136.07 per trip hour.
-- **AC-18** (question 12): Given screen 3, when the reader opens it, then the projection shows a trend factor of 0.8627 (13.7% fewer trips per day in Jan-Sep 2026 than Jan-Sep 2025) and projected trips per day of 1,363 for October 2026, 1,336 for November and 1,327 for December, labelled as a projection.
-- **AC-19** (question 13): Given the 12-month range, Trip type All trips and Map shows Pickups, when the reader opens screen 2, then the map has 260 shaded zone areas totalling 521,801 trips, zone 74 (East Harlem North) is the darkest with 135,589, the merged Corona area (zones 56 and 57) shows 724, and zones 264 and 265 do not appear.
-- **AC-20** (question 13): Given the 12-month range and Trip type All trips, when the reader switches Map shows to Drop-offs, then the map totals 515,174 trips, zone 75 (East Harlem South) is the darkest with 30,507, the merged Corona area shows 1,951, and no other figure on screen 2 changes.
+- **AC-14** (question 9): Given the 12-month range, when the reader opens screen 4, then the three trip types total 514,625 trips; Outer boroughs shows 218,564 trips, $5,887,922 revenue and a 50.2% share; Within Manhattan 277,962 trips, $5,065,138 and 43.2%; Airport 18,099 trips, $772,904 and 6.6%.
+- **AC-15** (question 9): Given a date range of 1 Jan to 31 Dec 2024, when the reader opens screen 4, then Airport shows 26,549 trips, Outer boroughs 260,009 and Within Manhattan 359,165.
+- **AC-16** (question 10): Given the 12-month range, when the reader opens screen 4, then revenue per trip is $42.70 (Airport), $18.22 (Within Manhattan) and $26.94 (Outer boroughs), and revenue per trip hour is $121.52, $82.04 and $77.96 respectively.
+- **AC-17** (question 11): Given the 12-month range, when the reader opens screen 4, then the revenue-per-hour table has 12 rows (3 trip types x 4 time bands) and Airport's highest band is 6-10am at $136.20 per trip hour.
+- **AC-18** (question 12): Given screen 3, when the reader opens it, then the projection shows a trend factor of 0.8628 (13.7% fewer trips per day in Jan-Sep 2026 than Jan-Sep 2025) and projected trips per day of 1,363 for October 2026, 1,336 for November and 1,327 for December, labelled as a projection.
+- **AC-19** (question 13): Given the 12-month range, Trip type All trips and Map shows Pickups, when the reader opens screen 2, then the map has 260 shaded zone areas totalling 521,668 trips, zone 74 (East Harlem North) is the darkest with 135,581, the merged Corona area (zones 56 and 57) shows 724, and zones 264 and 265 do not appear.
+- **AC-20** (question 13): Given the 12-month range and Trip type All trips, when the reader switches Map shows to Drop-offs, then the map totals 515,042 trips, zone 75 (East Harlem South) is the darkest with 30,505, the merged Corona area shows 1,951, and no other figure on screen 2 changes.
 
 ## Out of scope
 
@@ -130,5 +130,5 @@ Values were read from the database on 2026-11-30 for a fixed, complete date rang
 - **Tips and payment analysis:** no tip figures and no breakdowns by payment type, rate code or `trip_type_id`. Cash tips are never recorded, and 7.7% of trips (about $5.8 million) lack payment details.
 - **Driver and vendor performance:** no per-driver or per-vendor figures. The data has no driver ID, and the decision is about when and where drivers work, not who.
 - **Street-level maps and live data:** the only map is the zone-level map in question 13 (no street maps, no Google Maps, no routes drawn on a map), and the data is not live.
-- **Distance and speed figures (deferred, not dropped):** no figure in this build uses `trip.distance_miles` or trip speed, because distances are unreliable (about 4.7% are zero, 1,098 are over 100 miles, the longest claims 278,990). The column stays in the database and may be used later, for example in Make it yours, provided the team first agrees a cleaning rule for implausible distances, writes it into this spec, and gives each new figure a reconciliation test.
+- **Distance and speed figures (deferred, not dropped):** no figure in this build reports distance or trip speed (`trip.distance_miles` is used only to drop trips over 300 miles from every figure), because distances are unreliable (about 4.7% are zero, 1,098 are over 100 miles, the longest claims 278,990). The column stays in the database and may be used later, for example in Make it yours, provided the team first agrees a cleaning rule for implausible distances, writes it into this spec, and gives each new figure a reconciliation test.
 - **Forecasting beyond question 12:** the only projection is the simple trend in question 12. No forecasting model, no projections by zone, hour or trip type, and no projections beyond December 2026.
