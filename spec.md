@@ -102,6 +102,7 @@ Database `streetfare` on the course server (schema `public`). Every source below
 
 - Filters are dropdowns and date pickers only; the reader never types SQL. The date range cannot go outside 1 Jan 2023 - 30 Sep 2026.
 - Changing a filter changes only the screen it sits on.
+- Screen 4 carries a note that revenue per trip hour counts only time with a rider aboard; it excludes waiting for fares and empty drives back, so it is not earnings per shift hour.
 
 ## Acceptance criteria
 
