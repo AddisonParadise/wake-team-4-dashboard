@@ -31,7 +31,7 @@ Agreed with the Design Lead on 2026-12-07. Question numbers are those in
 | 3. Seasons | 8. Holiday effect | Table, holidays by year | All 22 holiday dates easy to look up | |
 | 4. Money | 10. Revenue per trip and per trip hour | Two sets of ranked bars, side by side | Which trips pay best for the time | Total revenue (year earlier); Best revenue per trip hour (average of all trips); Largest revenue share (year earlier) |
 | 4. Money | 9. Revenue by trip type | Ranked percentage bars, plus a 3-row table | Shares, with trip counts and dollars | |
-| 4. Money | 11. Revenue per trip hour by time band | 12-row table | Exact values, as the spec requires | |
+| 4. Money | 11. Revenue per trip hour by time band | 12-row table, highest pay first | Exact values, as the spec requires | |
 
 ### Drawings
 
@@ -239,7 +239,7 @@ changes with the filters.
 |                      |                                                                                    |
 |                      | Trip type          Time band     Revenue per trip hour                             |
 |                      |  Airport            6-10am                     $134.20                             |
-|                      |  ... (12 rows: 3 trip types x 4 time bands)                                        |
+|                      |  ... (12 rows: 3 trip types x 4 bands, highest pay first)                          |
 |                      |                                                                                    |
 |                      |    [Question 11: 12-row table]                                                     |
 +----------------------+------------------------------------------------------------------------------------+

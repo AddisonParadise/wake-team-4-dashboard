@@ -32,7 +32,7 @@ CENTS = NUMBER(format="$%.2f")
 
 
 def table(rows, **columns):
-    st.dataframe(rows, hide_index=True, width="stretch",
+    st.dataframe(rows, hide_index=True, width="stretch", height="content",
                  column_config={k.replace("_", " "): v for k, v in columns.items()})
 
 
@@ -303,7 +303,8 @@ def money():
     charts.show(charts.ranked_bar(kinds, "Trip type", "Share", kind="percent"))
     rows = kinds[["Trip type", "Trips", "Revenue"]].assign(
         Revenue=[charts.fmt(v, "money") for v in kinds["Revenue"]], Share=kinds["Share"] * 100)
-    table(rows, Trips=COUNT, Share=SHARE)
+    table(rows, Trips=COUNT, Share=SHARE,
+          Revenue=st.column_config.TextColumn(alignment="right"))
 
     charts.headline("Airport trips pay most at 6-10am, at $134.20 per trip hour",
                     f"Revenue per trip hour by trip type and time band, excluding tips | {period}")
@@ -312,7 +313,8 @@ def money():
               "Outer boroughs": [72.40, 70.85, 73.20, 82.10]}
     table(pd.DataFrame([
         {"Trip type": t, "Time band": b, "Revenue per trip hour": v}
-        for t, vs in hourly.items() for b, v in zip(BANDS, vs)]),
+        for t, vs in hourly.items() for b, v in zip(BANDS, vs)
+    ]).sort_values("Revenue per trip hour", ascending=False),
         Revenue_per_trip_hour=CENTS)
 
 
