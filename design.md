@@ -12,8 +12,26 @@ dashboard is finished, the team makes the look its own in Make it yours
 
 ## Screens
 
-<One text wireframe per screen, with the framed question each section
-answers and the chart chosen for it. Drawn with `/dashkit:design`.>
+### Chart plan
+
+Agreed with the Design Lead on 2026-12-07. Question numbers are those in
+`spec.md` (12 was removed); rows are in the order the screen shows them.
+
+| Screen | Question | Chart | Why | Tiles (compared with) |
+|---|---|---|---|---|
+| 1. When | 1. Trips by day and hour | Heat map | All 168 slots at a glance | Busiest slot (average slot); Quietest slot (average slot); Weekday peak (weekend peak); Slowest slot (average speed) |
+| 1. When | 2. Busiest and quietest slots | Two 10-row tables, side by side | Exact slots to add or cut | |
+| 1. When | 3. Weekday vs. weekend | Two lines by hour | Both peaks easy to spot | |
+| 1. When | 14. Speed by day and hour | Heat map in gray shades | Lines up with the demand grid, and cannot be mistaken for it | |
+| 2. Where | 13. Trips by zone | Shaded zone map | Where to wait between fares | Top pickup zone; Top drop-off zone; Top route (each: same dates a year earlier, where the data has them) |
+| 2. Where | 4. Top pickup and drop-off zones | Two sets of ranked bars, side by side | Zones compared by size | |
+| 2. Where | 5. Top pickup zones by day type and time band | Table | A short list for each shift | |
+| 2. Where | 6. Top routes | Table with trips and share | Each route needs both numbers | |
+| 3. Seasons | 7. Trips per day by month | One line per year, 2026 highlighted | Same month compared across years | 2026 trips per day (same months of 2025); Busiest month of 2025 (2025 average); Biggest holiday drop (normal same weekday) |
+| 3. Seasons | 8. Holiday effect | Table, holidays by year | All 22 holiday dates easy to look up | |
+| 4. Money | 10. Revenue per trip and per trip hour | Two sets of ranked bars, side by side | Which trips pay best for the time | Total revenue (year earlier); Best revenue per trip hour (average of all trips); Largest revenue share (year earlier) |
+| 4. Money | 9. Revenue by trip type | Ranked percentage bars, plus a 3-row table | Shares, with trip counts and dollars | |
+| 4. Money | 11. Revenue per trip hour by time band | 12-row table | Exact values, as the spec requires | |
 
 ---
 
@@ -38,6 +56,9 @@ change, with this file updated in the same commit.
   decision needs them.
 - Filters sit in the sidebar and apply to the whole screen. Their defaults
   show the most recent complete period.
+- A filter that `spec.md` limits to one section sits at the top of that
+  section instead: on the Where screen, Map shows (question 13), and Day type
+  and Time band (question 5).
 - The cover page, where the app opens, is the exception to the rules above:
   it shows the database's name and the stakeholder brief, word for word, and
   needs no takeaway, headline numbers, or filters. How it looks is the
@@ -51,6 +72,9 @@ change, with this file updated in the same commit.
 | Change over time | A line | `charts.trend_line` |
 | Shares of a whole (up to five parts) | Horizontal bars of percentages, not a pie | `charts.ranked_bar(kind="percent")` |
 | Exact values someone will look up | A table | `st.dataframe` |
+| Every day of the week by every hour | A heat map, darker for more | `charts.heat_map` |
+| A few groups over time | One line per group, the one the headline is about in the accent | `charts.compare_lines` |
+| Places | A zone map, darker for more | `charts.zone_map` |
 
 Anything else (a distribution, two measures against each other): agree on
 the chart with the team before building it, and add a row here.
@@ -69,6 +93,9 @@ the chart with the team before building it, and add a row here.
 
 - Money in whole dollars ($1,234), with cents under $10 ($5.65); counts
   with separators (1,234); percentages to one decimal (12.3%).
+- Two exceptions, because `spec.md` requires them: revenue per trip and per
+  trip hour always show cents ($42.64), and average trips per hour slot,
+  average trips by zone, and speeds show one decimal (132.9).
 - Bars start at zero.
 
 ### Color
