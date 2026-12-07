@@ -13,6 +13,8 @@ Number kinds: "money" ($1,234, or $5.65 under $10), "count" (1,234),
 per trip and per trip hour), "decimal" (132.9, for averages and speeds).
 """
 
+import math
+
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
@@ -44,15 +46,25 @@ def fmt(value, kind: str) -> str:
     return _PY[_kind(kind, float(value))].format(float(value))
 
 
+def _text(words: str) -> str:
+    """Keep dollar signs as dollar signs (Streamlit reads a pair as a formula)."""
+    return words.replace("$", "\\$")
+
+
+def takeaway(sentence: str) -> None:
+    """The one sentence a screen opens with."""
+    st.header(_text(sentence))
+
+
 def headline(takeaway: str, note: str = "") -> None:
     """A section's headline: the takeaway as a sentence, then what it measures.
 
     takeaway: the answer, with its number ("The South earns 35% of sales").
     note: the metric, its period, and its filters, from the spec.
     """
-    st.subheader(takeaway)
+    st.subheader(_text(takeaway))
     if note:
-        st.caption(note)
+        st.caption(_text(note))
 
 
 def kpi_row(tiles: list[dict]) -> None:
@@ -61,7 +73,8 @@ def kpi_row(tiles: list[dict]) -> None:
     Each tile is {"label", "value", "kind"} plus, optionally, "delta" (the
     change against the comparison, same kind, written to the same precision
     as the value) and "versus" (what it is compared with, such as "vs last
-    year").
+    year"). "neutral": True shows the change in gray, for a comparison that is
+    neither good nor bad (red is kept for a loss or a miss).
     """
     for column, tile in zip(st.columns(len(tiles)), tiles):
         delta = None
@@ -71,7 +84,10 @@ def kpi_row(tiles: list[dict]) -> None:
             delta = sign + _PY[precision].format(abs(float(tile["delta"])))
             if tile.get("versus"):
                 delta += f" {tile['versus']}"
-        column.metric(tile["label"], fmt(tile["value"], tile["kind"]), delta)
+        column.metric(
+            tile["label"], fmt(tile["value"], tile["kind"]), delta,
+            delta_color="off" if tile.get("neutral") else "normal",
+        )
 
 
 def ranked_bar(
@@ -122,6 +138,105 @@ def trend_line(df: pd.DataFrame, date: str, value: str, kind: str = "money") -> 
     fig.update_xaxes(title=None, showgrid=False)
     fig.update_yaxes(title=None, tickformat=d3, gridcolor="#ECEEF1")
     return _house(fig, height=320)
+
+
+def compare_lines(
+    df: pd.DataFrame, x: str, value: str, group: str, highlight: str,
+    kind: str = "count", mark_peaks: bool = False,
+) -> go.Figure:
+    """A few groups over time: one line each, named at its right-hand end.
+
+    Rows come in the order they are drawn. The highlighted group gets the
+    accent color. mark_peaks labels each line's highest point.
+    """
+    d3 = _D3[_kind(kind, df[value].abs().max())]
+    fig = go.Figure()
+    for name, data in df.groupby(group, sort=False):
+        focus = name == highlight
+        color = ACCENT if focus else NEUTRAL
+        words = ACCENT if focus else "#66707A"
+        fig.add_scatter(
+            x=data[x], y=data[value], mode="lines", name=str(name),
+            line={"color": color, "width": 3 if focus else 2},
+            hovertemplate=f"{name}, %{{x}}: %{{y:{d3}}}<extra></extra>",
+        )
+        last = data.iloc[-1]
+        fig.add_annotation(
+            x=last[x], y=last[value], text=str(name), showarrow=False,
+            xanchor="left", xshift=8, font={"color": words, "size": 14},
+        )
+        if mark_peaks:
+            peak = data.loc[data[value].idxmax()]
+            fig.add_annotation(
+                x=peak[x], y=peak[value], text=f"{peak[x]}: {fmt(peak[value], kind)}",
+                showarrow=False, yshift=14, font={"color": words, "size": 14},
+            )
+    fig.update_xaxes(
+        showgrid=False, categoryorder="array", categoryarray=list(dict.fromkeys(df[x])),
+    )
+    fig.update_yaxes(tickformat=_D3["count"], gridcolor="#ECEEF1", rangemode="tozero")
+    return _house(fig, height=340).update_layout(margin={"l": 0, "r": 90, "t": 20, "b": 0})
+
+
+def heat_map(
+    df: pd.DataFrame, x: str, y: str, value: str, kind: str = "decimal",
+    shade: str = ACCENT,
+) -> go.Figure:
+    """A grid, darker for more. Rows come in the order they are drawn, top first.
+
+    A missing value stays blank. shade is the darkest color.
+    """
+    across, down = list(dict.fromkeys(df[x])), list(dict.fromkeys(df[y]))
+    grid = df.pivot(index=y, columns=x, values=value).loc[down, across]
+    fig = go.Figure(go.Heatmap(
+        z=grid.to_numpy(dtype=float), x=across, y=down, xgap=2, ygap=2,
+        colorscale=[[0, "#EEF1F4"], [1, shade]], hoverongaps=False,
+        colorbar={"thickness": 12, "outlinewidth": 0},
+        hovertemplate=f"%{{y}} %{{x}}: %{{z:{_D3[kind]}}}<extra></extra>",
+    ))
+    fig.update_yaxes(autorange="reversed", showgrid=False)
+    fig.update_xaxes(showgrid=False)
+    return _house(fig, height=320)
+
+
+def zone_map(
+    df: pd.DataFrame, zones: dict, zone_id: str, label: str, value: str,
+) -> go.Figure:
+    """Trips by taxi zone, darker for more.
+
+    zones is the city's boundary file, loaded from data/taxi_zones.geojson.
+    Shading runs on a x10 scale: one zone has so many trips that on an even
+    scale every other zone would look empty. Hovering shows the real count.
+    """
+    # The file repeats a few zone numbers; join their outlines into one area.
+    areas = {}
+    for shape in zones["features"]:
+        key = int(shape["properties"]["locationid"])
+        geometry = shape["geometry"]
+        parts = geometry["coordinates"]
+        areas.setdefault(key, []).extend(
+            parts if geometry["type"] == "MultiPolygon" else [parts]
+        )
+    outlines = {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "id": key, "properties": {},
+         "geometry": {"type": "MultiPolygon", "coordinates": parts}}
+        for key, parts in areas.items()
+    ]}
+    ticks = [1, 10, 100, 1_000, 10_000, 100_000]
+    fig = go.Figure(go.Choroplethmap(
+        geojson=outlines, locations=df[zone_id],
+        z=[math.log10(max(float(v), 1)) for v in df[value]],
+        customdata=df[[label, value]],
+        colorscale=[[0, "#EEF1F4"], [1, ACCENT]], zmin=0,
+        marker={"line": {"color": "white", "width": 0.5}},
+        colorbar={"thickness": 12, "outlinewidth": 0, "title": "Trips",
+                  "tickvals": [math.log10(t) for t in ticks],
+                  "ticktext": [f"{t:,}" for t in ticks]},
+        hovertemplate="%{customdata[0]}: %{customdata[1]:,.0f}<extra></extra>",
+    ))
+    fig.update_layout(map={"style": "white-bg", "zoom": 9.1,
+                           "center": {"lat": 40.71, "lon": -73.97}})
+    return _house(fig, height=520)
 
 
 def show(fig: go.Figure) -> None:
