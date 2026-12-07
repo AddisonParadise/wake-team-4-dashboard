@@ -180,9 +180,11 @@ def compare_lines(
 
 def heat_map(
     df: pd.DataFrame, x: str, y: str, value: str, kind: str = "decimal",
-    shade: str = ACCENT,
+    shade: str = ACCENT, dark_is_low: bool = False,
 ) -> go.Figure:
-    """A grid, darker for more. Rows come in the order they are drawn, top first.
+    """A grid, darker for more (or, with dark_is_low, for less).
+
+    Rows come in the order they are drawn, top first.
 
     A missing value stays blank. shade is the darkest color.
     """
@@ -190,7 +192,7 @@ def heat_map(
     grid = df.pivot(index=y, columns=x, values=value).loc[down, across]
     fig = go.Figure(go.Heatmap(
         z=grid.to_numpy(dtype=float), x=across, y=down, xgap=2, ygap=2,
-        colorscale=[[0, "#EEF1F4"], [1, shade]], hoverongaps=False,
+        colorscale=[[0, "#EEF1F4"], [1, shade]], reversescale=dark_is_low, hoverongaps=False,
         colorbar={"thickness": 12, "outlinewidth": 0},
         hovertemplate=f"%{{y}} %{{x}}: %{{z:{_D3[kind]}}}<extra></extra>",
     ))

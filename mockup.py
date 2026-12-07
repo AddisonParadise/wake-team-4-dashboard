@@ -16,7 +16,7 @@ import streamlit as st
 
 from dashboard import charts
 
-st.set_page_config(page_title="Mockup", layout="wide")
+st.set_page_config(page_title="Mockup", layout="wide", initial_sidebar_state=340)
 
 DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 HOURS = [f"{h % 12 or 12}{'am' if h < 12 else 'pm'}" for h in range(24)]
@@ -152,9 +152,10 @@ def when():
                                      kind="decimal", mark_peaks=True))
 
     charts.headline("Traffic is slowest Wednesday at 4pm, at 9.6 miles per hour",
-                    f"Average trip speed (miles / hours) | {about} | darker = faster; "
+                    f"Average trip speed (miles / hours) | {about} | darker = slower; "
                     "blank = no trips in that slot")
-    charts.show(charts.heat_map(data, "Hour", "Day", "Speed", shade="#4A525B"))
+    charts.show(charts.heat_map(data, "Hour", "Day", "Speed", shade="#4A525B",
+                                dark_is_low=True))
 
 
 def where():

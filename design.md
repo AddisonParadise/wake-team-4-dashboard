@@ -22,7 +22,7 @@ Agreed with the Design Lead on 2026-12-07. Question numbers are those in
 | 1. When | 1. Trips by day and hour | Heat map | All 168 slots at a glance | Busiest slot (average slot); Quietest slot (average slot); Weekday peak (weekend peak); Slowest slot (average speed) |
 | 1. When | 2. Busiest and quietest slots | Two 10-row tables, side by side | Exact slots to add or cut | |
 | 1. When | 3. Weekday vs. weekend | Two lines by hour | Both peaks easy to spot | |
-| 1. When | 14. Speed by day and hour | Heat map in gray shades | Lines up with the demand grid, and cannot be mistaken for it | |
+| 1. When | 14. Speed by day and hour | Heat map in gray shades, darker for slower | Lines up with the demand grid, and cannot be mistaken for it | |
 | 2. Where | 13. Trips by zone | Shaded zone map | Where to wait between fares | Top pickup zone; Top drop-off zone; Top route (each: same dates a year earlier, where the data has them) |
 | 2. Where | 4. Top pickup and drop-off zones | Two sets of ranked bars, side by side | Zones compared by size | |
 | 2. Where | 5. Top pickup zones by day type and time band | Table | A short list for each shift | |
@@ -89,7 +89,7 @@ changes with the filters.
 |                      |       12am . . . 6am . . . 12pm . . . 5pm . . . 11pm                               |
 |                      | Mon   . . . . : : + + + + + + + + # # # # + + : : . .                              |
 |                      | Tue   . . . . : : + + + + + + + + # # # # + + : : . .                              |
-|                      |  ...  (Mon to Sun down, 24 hours across, darker = faster)                          |
+|                      |  ...  (Mon to Sun down, 24 hours across, darker = slower)                          |
 |                      | Sun   . . . . . . : : : + + + + + + + + + + : : : . .                              |
 |                      |                                                                                    |
 |                      |    [Question 14: heat map in gray shades]                                          |
@@ -283,7 +283,7 @@ change, with this file updated in the same commit.
 | Change over time | A line | `charts.trend_line` |
 | Shares of a whole (up to five parts) | Horizontal bars of percentages, not a pie | `charts.ranked_bar(kind="percent")` |
 | Exact values someone will look up | A table | `st.dataframe` |
-| Every day of the week by every hour | A heat map, darker for more | `charts.heat_map` |
+| Every day of the week by every hour | A heat map, darker for more (for speed, darker for slower) | `charts.heat_map` |
 | A few groups over time | One line per group, the one the headline is about in the accent | `charts.compare_lines` |
 | Places | A zone map, darker for more | `charts.zone_map` |
 
