@@ -33,6 +33,217 @@ Agreed with the Design Lead on 2026-12-07. Question numbers are those in
 | 4. Money | 9. Revenue by trip type | Ranked percentage bars, plus a 3-row table | Shares, with trip counts and dollars | |
 | 4. Money | 11. Revenue per trip hour by time band | 12-row table | Exact values, as the spec requires | |
 
+### Drawings
+
+Numbers come from `spec.md` (12-month range, all trips); `#` marks one the
+app will compute. Every headline is computed from the data, so its wording
+changes with the filters.
+
+#### Screen 1. When: demand and speed by day and hour
+
+```text
++----------------------+------------------------------------------------------------------------------------+
+| SCREENS              | Demand peaks Thursday at 5pm, at 132.9 trips per hour; the quietest                |
+| > When               | slot is Tuesday at 3am, at 2.7.                                                    |
+|   Where              |                                                                                    |
+|   Seasons            | +-----------------+ +-----------------+ +-----------------+ +-----------------+    |
+|   Money              | | Busiest slot    | | Quietest slot   | | Weekday peak    | | Slowest slot    |    |
+|                      | | Thu 5pm  132.9  | | Tue 3am  2.7    | | 5pm  122.1      | | Wed 4pm  9.6mph |    |
+| FILTERS              | | vs avg slot     | | vs avg slot     | | vs weekend      | | vs avg speed    |    |
+| Date range           | +-----------------+ +-----------------+ +-----------------+ +-----------------+    |
+| [1 Oct 2025 -        | ---------------------------------------------------------------------------------- |
+|  30 Sep 2026 ]       | ## Thursday 5pm is the busiest hour, at 132.9 trips                                |
+|                      | Average trips started per hour | 1 Oct 2025 - 30 Sep 2026 | All trips              |
+| Trip type            |                                                                                    |
+| [All trips        v] |       12am . . . 6am . . . 12pm . . . 5pm . . . 11pm                               |
+|                      | Mon   . . . . : : + + + + + + + + # # # # + + : : . .                              |
+|                      | Tue   . . . . : : + + + + + + + + # # # # + + : : . .                              |
+|                      |  ...  (Mon to Sun down, 24 hours across, darker = more trips)                      |
+|                      | Sun   . . . . . . : : : + + + + + + + + + + : : : . .                              |
+|                      |                                                                                    |
+|                      |    [Question 1: heat map]                                                          |
+|                      | ---------------------------------------------------------------------------------- |
+|                      | ## Add drivers Thursday 5pm (132.9); cut first Tuesday 3am (2.7)                   |
+|                      | Average trips per hour, 10 busiest and 10 quietest slots                           |
+|                      |                                                                                    |
+|                      | Busiest slots      Trips per hour         Quietest slots     Trips per hour        |
+|                      |  Thursday 5pm              132.9           Tuesday 3am                 2.7         |
+|                      |  ... (10 rows)                             ... (10 rows)                           |
+|                      |                                                                                    |
+|                      |    [Question 2: two 10-row tables]                                                 |
+|                      | ---------------------------------------------------------------------------------- |
+|                      | ## Weekdays peak at 5pm (122.1 trips); weekends at 4pm (81.2)                      |
+|                      | Average trips per hour on a weekday and on a weekend day                           |
+|                      |                                                                                    |
+|                      |                               __/\__ Weekday 122.1                                 |
+|                      |               ___/\__________/      \____                                          |
+|                      |    __________/    ........../\......     \___                                      |
+|                      |    .............../         Weekend 81.2  .....                                    |
+|                      |    12am       6am       12pm       6pm       11pm                                  |
+|                      |                                                                                    |
+|                      |    [Question 3: two lines by hour]                                                 |
+|                      | ---------------------------------------------------------------------------------- |
+|                      | ## Traffic is slowest Wednesday at 4pm, at 9.6 miles per hour                      |
+|                      | Average trip speed (miles / hours) | blank = no trips in that slot                 |
+|                      |                                                                                    |
+|                      |       12am . . . 6am . . . 12pm . . . 5pm . . . 11pm                               |
+|                      | Mon   . . . . : : + + + + + + + + # # # # + + : : . .                              |
+|                      | Tue   . . . . : : + + + + + + + + # # # # + + : : . .                              |
+|                      |  ...  (Mon to Sun down, 24 hours across, darker = faster)                          |
+|                      | Sun   . . . . . . : : : + + + + + + + + + + : : : . .                              |
+|                      |                                                                                    |
+|                      |    [Question 14: heat map in gray shades]                                          |
++----------------------+------------------------------------------------------------------------------------+
+```
+
+#### Screen 2. Where: zones and routes
+
+```text
++----------------------+------------------------------------------------------------------------------------+
+| SCREENS              | East Harlem North starts 26.6% of trips, so it is the first place                  |
+|   When               | for drivers to wait.                                                               |
+| > Where              |                                                                                    |
+|   Seasons            | +------------------------+ +------------------------+ +------------------------+   |
+|   Money              | | Top pickup zone        | | Top drop-off zone      | | Top route              |   |
+|                      | | E Harlem North 134,715 | | E Harlem South 30,067  | | 74 to 75  21,312       |   |
+| FILTERS              | | vs a year earlier      | | vs a year earlier      | | vs a year earlier      |   |
+| Date range           | +------------------------+ +------------------------+ +------------------------+   |
+| [1 Oct 2025 -        | ---------------------------------------------------------------------------------- |
+|  30 Sep 2026 ]       | ## East Harlem North has the most pickups, at 134,715                              |
+|                      | Trips by taxi zone | 1 Oct 2025 - 30 Sep 2026 | All trips                          |
+| Trip type            |                                                                                    |
+| [All trips        v] | Map shows: (o) Pickups  ( ) Drop-offs        <- changes the map only               |
+|                      |                                                                                    |
+|                      |         +-----------------------------------------+                                |
+|                      |         |  New York City, 260 zone areas          |                                |
+|                      |         |  darker = more trips                    |                                |
+|                      |         |  hover: zone name, borough, trips       |                                |
+|                      |         +-----------------------------------------+                                |
+|                      |                                                                                    |
+|                      |    [Question 13: shaded zone map]                                                  |
+|                      | ---------------------------------------------------------------------------------- |
+|                      | ## East Harlem North leads pickups (134,715), South drop-offs (30,067)             |
+|                      | Trips, top 10 zones at each end                                                    |
+|                      |                                                                                    |
+|                      | Pickups                                   Drop-offs                                |
+|                      |  East Harlem North ######## 134,715        East Harlem South ######## 30,067       |
+|                      |  ... (10 bars)                             ... (10 bars)                           |
+|                      |                                                                                    |
+|                      |    [Question 4: two sets of ranked bars]                                           |
+|                      | ---------------------------------------------------------------------------------- |
+|                      | ## Weekdays 4-8pm, wait in East Harlem North (84.8 trips a day)                    |
+|                      | Average trips per day, top 10 pickup zones                                         |
+|                      |                                                                                    |
+|                      | Day type [Weekday v]   Time band [4-8pm v]   <- change this table only             |
+|                      |                                                                                    |
+|                      | Zone                       Borough        Trips per day                            |
+|                      |  East Harlem North (74)     Manhattan               84.8                           |
+|                      |  East Harlem South (75)     Manhattan               83.7                           |
+|                      |  ... (10 rows)                                                                     |
+|                      |                                                                                    |
+|                      |    [Question 5: table]                                                             |
+|                      | ---------------------------------------------------------------------------------- |
+|                      | ## The top route carries 21,312 trips, 4.2% of the total                           |
+|                      | Trips and share of trips with both zones known, top 10 routes                      |
+|                      |                                                                                    |
+|                      | From                  To                     Trips    Share                        |
+|                      |  East Harlem North     East Harlem South     21,312     4.2%                       |
+|                      |  ... (10 rows)                                                                     |
+|                      |                                                                                    |
+|                      |    [Question 6: table]                                                             |
++----------------------+------------------------------------------------------------------------------------+
+```
+
+#### Screen 3. Seasons and holidays
+
+```text
++----------------------+------------------------------------------------------------------------------------+
+| SCREENS              | 2026 is running at # trips a day, #% against the same months of                    |
+|   When               | 2025; the biggest holiday drop is #, at #%.                                        |
+|   Where              |                                                                                    |
+| > Seasons            | +------------------------+ +------------------------+ +------------------------+   |
+|   Money              | | 2026 trips per day     | | Busiest month of 2025  | | Biggest holiday drop   |   |
+|                      | | #                      | | Month  #               | | Holiday  -#%           |   |
+| FILTERS              | | vs same months 2025    | | vs 2025 average        | | vs same weekday        |   |
+| None: always         | +------------------------+ +------------------------+ +------------------------+   |
+| 1 Jan 2023 -         | ---------------------------------------------------------------------------------- |
+| 30 Sep 2026          | ## # is the busiest month of 2025, at # trips a day                                |
+|                      | Average trips per day by month | Jan 2023 - Sep 2026 (45 months)                   |
+|                      |                                                                                    |
+|                      |    ________________________________________  2023 (gray)                           |
+|                      |    ----------------------------------------  2024 (gray)                           |
+|                      |    ........................................  2025 (gray; Jan 1,498)                |
+|                      |    ==============================            2026 (accent, to Sep)                 |
+|                      |    Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec                                 |
+|                      |                                                                                    |
+|                      |    [Question 7: one line per year]                                                 |
+|                      | ---------------------------------------------------------------------------------- |
+|                      | ## Christmas 2025 cut trips by 61.6%                                               |
+|                      | Trips against the same weekday that month | blank = not yet in the data            |
+|                      |                                                                                    |
+|                      | Holiday                   2023     2024     2025     2026                          |
+|                      |  New Year's Day              #%       #%       #%       #%                         |
+|                      |  Memorial Day                #%       #%       #%       #%                         |
+|                      |  Independence Day            #%       #%   -39.7%       #%                         |
+|                      |  Labor Day                   #%       #%       #%       #%                         |
+|                      |  Thanksgiving                #%       #%       #%                                  |
+|                      |  Christmas                   #%       #%   -61.6%                                  |
+|                      |                                                                                    |
+|                      |    [Question 8: table, holidays by year]                                           |
++----------------------+------------------------------------------------------------------------------------+
+```
+
+#### Screen 4. Money by trip type
+
+```text
++----------------------+------------------------------------------------------------------------------------+
+| SCREENS              | Airport trips pay best for the time, at $119.88 per trip hour, but                 |
+|   When               | bring in only 6.7% of revenue.                                                     |
+|   Where              |                                                                                    |
+|   Seasons            | +------------------------+ +------------------------+ +------------------------+   |
+| > Money              | | Total revenue          | | Best per trip hour     | | Largest share          |   |
+|                      | | $11,383,476            | | Airport $119.88        | | Outer boroughs 49.1%   |   |
+| FILTERS              | | vs a year earlier      | | vs all trips           | | vs a year earlier      |   |
+| Date range           | +------------------------+ +------------------------+ +------------------------+   |
+| [1 Oct 2025 -        | ---------------------------------------------------------------------------------- |
+|  30 Sep 2026 ]       | ## Airport trips earn $119.88 per trip hour, the most of any type                  |
+|                      | Revenue excludes tips | 1 Oct 2025 - 30 Sep 2026                                   |
+|                      |                                                                                    |
+|                      | NOTE: counts only time with a rider aboard. It leaves out waiting for              |
+|                      | fares and empty drives back, so it is not earnings per shift hour.                 |
+|                      |                                                                                    |
+|                      | Revenue per trip hour                     Revenue per trip                         |
+|                      |  Airport          ######## $119.88         Airport          ######## $42.64        |
+|                      |  Within Manhattan #####    $81.44          Outer boroughs   #####    $26.78        |
+|                      |  Outer boroughs   ####     $74.11          Within Manhattan ###      $18.25        |
+|                      |                                                                                    |
+|                      |    [Question 10: two sets of ranked bars]                                          |
+|                      | ---------------------------------------------------------------------------------- |
+|                      | ## Outer-borough trips bring in 49.1% of revenue                                   |
+|                      | Share of revenue by trip type, excluding tips                                      |
+|                      |                                                                                    |
+|                      | Outer boroughs    ################ 49.1%                                           |
+|                      | Within Manhattan  ##############   44.2%                                           |
+|                      | Airport           ##                6.7%                                           |
+|                      |                                                                                    |
+|                      | Trip type            Trips       Revenue    Share                                  |
+|                      |  Outer boroughs     208,921    $5,594,540    49.1%                                 |
+|                      |  Within Manhattan   275,352    $5,026,516    44.2%                                 |
+|                      |  Airport             17,882      $762,420     6.7%                                 |
+|                      |                                                                                    |
+|                      |    [Question 9: ranked percentage bars and a 3-row table]                          |
+|                      | ---------------------------------------------------------------------------------- |
+|                      | ## Airport trips pay most at 6-10am, at $134.20 per trip hour                      |
+|                      | Revenue per trip hour by trip type and time band, excluding tips                   |
+|                      |                                                                                    |
+|                      | Trip type          Time band     Revenue per trip hour                             |
+|                      |  Airport            6-10am                     $134.20                             |
+|                      |  ... (12 rows: 3 trip types x 4 time bands)                                        |
+|                      |                                                                                    |
+|                      |    [Question 11: 12-row table]                                                     |
++----------------------+------------------------------------------------------------------------------------+
+```
+
 ---
 
 ## Make it yours
