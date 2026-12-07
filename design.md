@@ -23,7 +23,7 @@ Agreed with the Design Lead on 2026-12-07. Question numbers are those in
 | 1. When | 2. Busiest and quietest slots | Two 10-row tables, side by side | Exact slots to add or cut | |
 | 1. When | 3. Weekday vs. weekend | Two lines by hour | Both peaks easy to spot | |
 | 1. When | 14. Speed by day and hour | Heat map in gray shades, darker for slower | Lines up with the demand grid, and cannot be mistaken for it | |
-| 2. Where | 13. Trips by zone | Shaded zone map | Where to wait between fares | Top pickup zone; Top drop-off zone; Top route (each: same dates a year earlier, where the data has them) |
+| 2. Where | 13. Trips by zone | Shaded zone map, busiest zone labeled | Where to wait between fares | Top pickup zone; Top drop-off zone; Top route (each: same dates a year earlier, where the data has them) |
 | 2. Where | 4. Top pickup and drop-off zones | Two sets of ranked bars, side by side | Zones compared by size | |
 | 2. Where | 5. Top pickup zones by day type and time band | Table | A short list for each shift | |
 | 2. Where | 6. Top routes | Table with trips and share | Each route needs both numbers | |
@@ -117,7 +117,8 @@ changes with the filters.
 |                      |         +-----------------------------------------+                                |
 |                      |         |  New York City, 260 zone areas          |                                |
 |                      |         |  darker = more trips                    |                                |
-|                      |         |  hover: zone name, borough, trips       |                                |
+|                      |         |  label: busiest zone and its trips      |                                |
+|                      |         |  hover: zone name and trips             |                                |
 |                      |         +-----------------------------------------+                                |
 |                      |                                                                                    |
 |                      |    [Question 13: shaded zone map]                                                  |
@@ -285,7 +286,7 @@ change, with this file updated in the same commit.
 | Exact values someone will look up | A table | `st.dataframe` |
 | Every day of the week by every hour | A heat map, darker for more (for speed, darker for slower) | `charts.heat_map` |
 | A few groups over time | One line per group, the one the headline is about in the accent | `charts.compare_lines` |
-| Places | A zone map, darker for more | `charts.zone_map` |
+| Places | A zone map, darker for more, the busiest zone labeled | `charts.zone_map` |
 
 Anything else (a distribution, two measures against each other): agree on
 the chart with the team before building it, and add a row here.

@@ -204,7 +204,7 @@ def heat_map(
 def zone_map(
     df: pd.DataFrame, zones: dict, zone_id: str, label: str, value: str,
 ) -> go.Figure:
-    """Trips by taxi zone, darker for more.
+    """Trips by taxi zone, darker for more, with the busiest zone labeled.
 
     zones is the city's boundary file, loaded from data/taxi_zones.geojson.
     Shading runs on a x10 scale: one zone has so many trips that on an even
@@ -236,14 +236,55 @@ def zone_map(
                   "ticktext": [f"{t:,}" for t in ticks]},
         hovertemplate="%{customdata[0]}: %{customdata[1]:,.0f}<extra></extra>",
     ))
-    fig.update_layout(map={"style": "white-bg", "zoom": 9.1,
-                           "center": {"lat": 40.71, "lon": -73.97}})
-    return _house(fig, height=520)
+    zoom, center = 9.55, {"lat": 40.71, "lon": -73.97}
+    # The label sits a fixed number of pixels from the map's center, so the
+    # map does not drag or zoom (which also leaves the wheel free to scroll).
+    top = df.loc[df[value].idxmax()]
+    right, up = _pixels_from(center, _middle(areas[int(top[zone_id])]), zoom)
+    fig.add_annotation(
+        x=0.5, y=0.5, xref="paper", yref="paper", xshift=right, yshift=up,
+        text=f"<b>{top[label]}</b><br>{fmt(top[value], 'count')} trips",
+        ax=-130, ay=-40, xanchor="right", align="right",
+        arrowhead=2, arrowcolor=TEXT, bgcolor="white", font={"color": TEXT, "size": 15},
+    )
+    fig.update_layout(dragmode=False, map={"style": "white-bg", "zoom": zoom, "center": center})
+    return _house(fig, height=730)
+
+
+def _middle(parts: list) -> tuple[float, float]:
+    """The middle (longitude, latitude) of a zone's largest outline."""
+    best = (0.0, 0.0, 0.0)
+    for part in parts:
+        ring = part[0]
+        area = lon = lat = 0.0
+        x0, y0 = ring[0][:2]
+        for a, b in zip(ring, ring[1:]):
+            ax, ay, bx, by = a[0] - x0, a[1] - y0, b[0] - x0, b[1] - y0
+            cross = ax * by - bx * ay
+            area += cross / 2
+            lon += (ax + bx) * cross / 6
+            lat += (ay + by) * cross / 6
+        if abs(area) > best[0]:
+            best = (abs(area), x0 + lon / area, y0 + lat / area)
+    return best[1], best[2]
+
+
+def _pixels_from(center: dict, point: tuple[float, float], zoom: float) -> tuple[float, float]:
+    """How far right of and above the map's center a point is drawn."""
+    world = 512 * 2 ** zoom
+
+    def height(lat: float) -> float:
+        return math.asinh(math.tan(math.radians(lat))) / (2 * math.pi) * world
+
+    right = (point[0] - center["lon"]) / 360 * world
+    return right, height(point[1]) - height(center["lat"])
 
 
 def show(fig: go.Figure) -> None:
     """Put a chart on the page, full width, without the toolbar."""
-    st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+    st.plotly_chart(fig, width="stretch", config={
+        "displayModeBar": False, "scrollZoom": False,
+    })
 
 
 def nothing_to_show(what: str = "these filters") -> None:
