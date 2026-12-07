@@ -142,12 +142,12 @@ def trend_line(df: pd.DataFrame, date: str, value: str, kind: str = "money") -> 
 
 def compare_lines(
     df: pd.DataFrame, x: str, value: str, group: str, highlight: str,
-    kind: str = "count", mark_peaks: bool = False,
+    kind: str = "count", mark_peaks: tuple = (),
 ) -> go.Figure:
     """A few groups over time: one line each, named at its right-hand end.
 
     Rows come in the order they are drawn. The highlighted group gets the
-    accent color. mark_peaks labels each line's highest point.
+    accent color. mark_peaks names the groups whose highest point is labeled.
     """
     d3 = _D3[_kind(kind, df[value].abs().max())]
     fig = go.Figure()
@@ -165,7 +165,7 @@ def compare_lines(
             x=last[x], y=last[value], text=str(name), showarrow=False,
             xanchor="left", xshift=8, font={"color": words, "size": 14},
         )
-        if mark_peaks:
+        if name in mark_peaks:
             peak = data.loc[data[value].idxmax()]
             fig.add_annotation(
                 x=peak[x], y=peak[value], text=f"{peak[x]}: {fmt(peak[value], kind)}",

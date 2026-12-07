@@ -27,7 +27,7 @@ Agreed with the Design Lead on 2026-12-07. Question numbers are those in
 | 2. Where | 4. Top pickup and drop-off zones | Two sets of ranked bars, side by side | Zones compared by size | |
 | 2. Where | 5. Top pickup zones by day type and time band | Table | A short list for each shift | |
 | 2. Where | 6. Top routes | Table with trips and share | Each route needs both numbers | |
-| 3. Seasons | 7. Trips per day by month | One line per year, 2026 highlighted | Same month compared across years | 2026 trips per day (same months of 2025); Busiest month of 2025 (2025 average); Biggest holiday drop (normal same weekday) |
+| 3. Seasons | 7. Trips per day by month | One line per year; 2025, the latest full year, highlighted with its peak labeled | Same month compared across years | 2026 trips per day (same months of 2025); Busiest month of 2025 (2025 average); Biggest holiday drop (normal same weekday) |
 | 3. Seasons | 8. Holiday effect | Table, holidays by year | All 22 holiday dates easy to look up | |
 | 4. Money | 10. Revenue per trip and per trip hour | Two sets of ranked bars, side by side | Which trips pay best for the time | Total revenue (year earlier); Best revenue per trip hour (average of all trips); Largest revenue share (year earlier) |
 | 4. Money | 9. Revenue by trip type | Ranked percentage bars, plus a 3-row table | Shares, with trip counts and dollars | |
@@ -173,8 +173,8 @@ changes with the filters.
 |                      |                                                                                    |
 |                      |    ________________________________________  2023 (gray)                           |
 |                      |    ----------------------------------------  2024 (gray)                           |
-|                      |    ........................................  2025 (gray; Jan 1,498)                |
-|                      |    ==============================            2026 (accent, to Sep)                 |
+|                      |    ........................................  2025 (accent, busiest month labeled)  |
+|                      |    ==============================            2026 (gray, to Sep)                   |
 |                      |    Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec                                 |
 |                      |                                                                                    |
 |                      |    [Question 7: one line per year]                                                 |

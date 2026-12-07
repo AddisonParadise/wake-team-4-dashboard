@@ -149,7 +149,7 @@ def when():
         + [(h, "Weekend", v) for h, v in zip(HOURS, WEEKEND)],
         columns=["Hour", "Day type", "Trips"])
     charts.show(charts.compare_lines(curves, "Hour", "Trips", "Day type", "Weekday",
-                                     kind="decimal", mark_peaks=True))
+                                     kind="decimal", mark_peaks=("Weekday", "Weekend")))
 
     charts.headline("Traffic is slowest Wednesday at 4pm, at 9.6 miles per hour",
                     f"Average trip speed (miles / hours) | {about} | darker = slower; "
@@ -247,7 +247,8 @@ def seasons():
                     "Average trips per day by month | Jan 2023 - Sep 2026 (45 months)")
     lines = pd.DataFrame([(m, y, v) for y, vs in years.items() for m, v in zip(months, vs)],
                          columns=["Month", "Year", "Trips"])
-    charts.show(charts.compare_lines(lines, "Month", "Trips", "Year", "2026"))
+    charts.show(charts.compare_lines(lines, "Month", "Trips", "Year", "2025",
+                                     mark_peaks=("2025",)))
 
     charts.headline("Christmas 2025 cut trips by 61.6%",
                     "Trips against the same weekday that month | blank = not yet in the data")
@@ -259,7 +260,8 @@ def seasons():
                 "Christmas": [-58.3, -60.1, -61.6, None]}
     table(pd.DataFrame([
         {"Holiday": h, **{y: "" if v is None else f"{v:.1f}%" for y, v in zip(years, vs)}}
-        for h, vs in holidays.items()]))
+        for h, vs in holidays.items()]),
+        **{y: st.column_config.TextColumn(alignment="right") for y in years})
 
 
 def money():
