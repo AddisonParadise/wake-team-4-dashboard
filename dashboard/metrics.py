@@ -513,7 +513,68 @@ def holiday_effect(engine: sqlalchemy.Engine) -> pd.DataFrame:
     Columns: holiday (name), holiday_date, weekday (e.g. 'Friday'), trips,
     comparison_avg, pct_diff.
     """
-    raise NotImplementedError("Issue #13")
+    # Floating holidays from the 1st of their month (ISODOW: 1 = Monday):
+    # first Monday = 1st + (8 - dow) % 7; first Thursday = 1st + (11 - dow) % 7.
+    sql = f"""
+        WITH years AS (
+            SELECT y FROM generate_series(
+                EXTRACT(YEAR FROM CAST(:start AS date))::int,
+                EXTRACT(YEAR FROM CAST(:end AS date))::int) AS y
+        ),
+        holidays AS (
+            SELECT 'New Year''s Day' AS holiday, make_date(y, 1, 1) AS day FROM years
+            UNION ALL   -- last Monday in May: back from 31 May to a Monday
+            SELECT 'Memorial Day', make_date(y, 5, 31)
+                   - (EXTRACT(ISODOW FROM make_date(y, 5, 31))::int - 1) FROM years
+            UNION ALL
+            SELECT 'Independence Day', make_date(y, 7, 4) FROM years
+            UNION ALL   -- first Monday in September
+            SELECT 'Labor Day', make_date(y, 9, 1)
+                   + (8 - EXTRACT(ISODOW FROM make_date(y, 9, 1))::int) % 7 FROM years
+            UNION ALL   -- fourth Thursday in November: first Thursday + 21 days
+            SELECT 'Thanksgiving', make_date(y, 11, 1)
+                   + (11 - EXTRACT(ISODOW FROM make_date(y, 11, 1))::int) % 7 + 21
+            FROM years
+            UNION ALL
+            SELECT 'Christmas', make_date(y, 12, 25) FROM years
+        ),
+        in_range AS (
+            SELECT holiday, day FROM holidays
+            WHERE day BETWEEN CAST(:start AS date) AND CAST(:end AS date)
+        ),
+        daily AS (      -- valid trips per date, only in holiday months
+            SELECT CAST(t.pickup_at AS date) AS day, COUNT(*) AS trips
+            FROM trip t
+            WHERE {VALID_TRIP}
+              AND date_trunc('month', t.pickup_at) IN
+                  (SELECT date_trunc('month', day) FROM in_range)
+            GROUP BY 1
+        ),
+        comparison AS ( -- the other same-weekday dates in the holiday's month
+            SELECT h.holiday, h.day,
+                   AVG(COALESCE(d.trips, 0))::float AS comparison_avg
+            FROM in_range h
+            CROSS JOIN LATERAL generate_series(
+                date_trunc('month', h.day),
+                date_trunc('month', h.day) + INTERVAL '1 month - 1 day',
+                INTERVAL '1 day') AS g(ts)
+            LEFT JOIN daily d ON d.day = CAST(g.ts AS date)
+            WHERE EXTRACT(ISODOW FROM g.ts) = EXTRACT(ISODOW FROM h.day)
+              AND CAST(g.ts AS date) <> h.day
+            GROUP BY h.holiday, h.day
+        )
+        SELECT c.holiday,
+               c.day AS holiday_date,
+               to_char(c.day, 'FMDay') AS weekday,
+               COALESCE(d.trips, 0) AS trips,
+               c.comparison_avg,
+               (COALESCE(d.trips, 0) - c.comparison_avg) / c.comparison_avg * 100
+                 AS pct_diff
+        FROM comparison c
+        LEFT JOIN daily d ON d.day = c.day
+        ORDER BY c.day
+    """
+    return read_sql(engine, sql, {"start": DATA_START, "end": DATA_END})
 
 
 # --- Screen 4: money by trip type (Issue #14) ----------------------------------
