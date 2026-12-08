@@ -40,6 +40,49 @@ def about(engine: sqlalchemy.Engine) -> pd.DataFrame:
 DEFAULT_START = "2025-10-01"
 DEFAULT_END = "2026-09-30"
 TRIP_TYPES = ("All trips", "Airport", "Within Manhattan", "Outer boroughs")
+DAY_NAMES = {1: "Monday", 2: "Tuesday", 3: "Wednesday", 4: "Thursday",
+             5: "Friday", 6: "Saturday", 7: "Sunday"}
+
+# A valid trip in the period. Needs :start and :end; the end date is inclusive.
+VALID_TRIP = """
+    t.total_amount > 0
+    AND t.dropoff_at - t.pickup_at BETWEEN INTERVAL '1 minute' AND INTERVAL '3 hours'
+    AND t.distance_miles <= 300
+    AND t.pickup_at >= CAST(:start AS date)
+    AND t.pickup_at < CAST(:end AS date) + 1
+"""
+
+# Trip type of trip t, given its pickup zone pz and drop-off zone dz.
+TRIP_TYPE_CASE = """
+    CASE WHEN t.pickup_zone_id IN (1, 132, 138) OR t.dropoff_zone_id IN (1, 132, 138)
+              THEN 'Airport'
+         WHEN pz.borough = 'Manhattan' AND dz.borough = 'Manhattan'
+              THEN 'Within Manhattan'
+         ELSE 'Outer boroughs' END
+"""
+
+
+def trip_filter(trip_type: str) -> tuple[str, str]:
+    """The joins and WHERE clause for valid trips of one trip type.
+
+    "All trips" applies no trip-type rule (and needs no zone join). Any other
+    type keeps only trips with both zones known (not 264 or 265) and of that
+    type; the query must then pass :trip_type.
+    """
+    if trip_type not in TRIP_TYPES:
+        raise ValueError(f"Unknown trip type: {trip_type!r}")
+    if trip_type == "All trips":
+        return "", VALID_TRIP
+    joins = """
+        JOIN zone pz ON pz.zone_id = t.pickup_zone_id
+        JOIN zone dz ON dz.zone_id = t.dropoff_zone_id
+    """
+    where = f"""{VALID_TRIP}
+        AND t.pickup_zone_id NOT IN (264, 265)
+        AND t.dropoff_zone_id NOT IN (264, 265)
+        AND {TRIP_TYPE_CASE} = :trip_type
+    """
+    return joins, where
 
 
 def avg_trips_per_slot(
@@ -55,7 +98,36 @@ def avg_trips_per_slot(
     dow (1 = Monday ... 7 = Sunday), day (full name, e.g. "Thursday"),
     hour (0-23), avg_trips (unrounded).
     """
-    raise NotImplementedError("Issue #5")
+    joins, where = trip_filter(trip_type)
+    sql = f"""
+        WITH dates AS (   -- calendar dates in the period, per day of week
+            SELECT EXTRACT(ISODOW FROM d)::int AS dow, COUNT(*) AS n_dates
+            FROM generate_series(CAST(:start AS date), CAST(:end AS date),
+                                 INTERVAL '1 day') AS d
+            GROUP BY 1
+        ),
+        slots AS (        -- all 168 slots, so a slot with no trips shows 0
+            SELECT dow, hour
+            FROM generate_series(1, 7) AS dow CROSS JOIN generate_series(0, 23) AS hour
+        ),
+        counts AS (
+            SELECT EXTRACT(ISODOW FROM t.pickup_at)::int AS dow,
+                   EXTRACT(HOUR FROM t.pickup_at)::int AS hour,
+                   COUNT(*) AS trips
+            FROM trip t {joins}
+            WHERE {where}
+            GROUP BY 1, 2
+        )
+        SELECT s.dow, s.hour,
+               COALESCE(c.trips, 0)::float / d.n_dates AS avg_trips
+        FROM slots s
+        JOIN dates d USING (dow)
+        LEFT JOIN counts c USING (dow, hour)
+        ORDER BY s.dow, s.hour
+    """
+    df = read_sql(engine, sql, {"start": start, "end": end, "trip_type": trip_type})
+    df.insert(1, "day", df["dow"].map(DAY_NAMES))
+    return df
 
 
 def busiest_quietest_slots(
@@ -69,4 +141,12 @@ def busiest_quietest_slots(
     20 rows, columns: list ("Busiest" or "Quietest"), rank (1-10, 1 = most
     extreme), dow, day, hour, avg_trips.
     """
-    raise NotImplementedError("Issue #5")
+    slots = avg_trips_per_slot(engine, start, end, trip_type)
+    lists = []
+    for name, ranked in (("Busiest", slots.nlargest(10, "avg_trips")),
+                         ("Quietest", slots.nsmallest(10, "avg_trips"))):
+        ranked = ranked.copy()
+        ranked.insert(0, "list", name)
+        ranked.insert(1, "rank", range(1, 11))
+        lists.append(ranked)
+    return pd.concat(lists, ignore_index=True)
