@@ -153,3 +153,52 @@ def busiest_quietest_slots(
          ranked_list("Quietest", slots.nsmallest(10, "avg_trips"))],
         ignore_index=True,
     )
+
+
+# --- Screen 2: where (Issue #8) ------------------------------------------------
+
+
+def top_zones(
+    engine: sqlalchemy.Engine,
+    start=DEFAULT_START,
+    end=DEFAULT_END,
+    trip_type: str = "All trips",
+) -> pd.DataFrame:
+    """Metric 4: the 10 busiest pickup zones and the 10 busiest drop-off zones.
+
+    Count of valid trips in the period by pickup_zone_id, and separately by
+    dropoff_zone_id, grouped by zone ID (never by name). The end being counted
+    must be a known zone (not 264 Unknown or 265 Outside of NYC); a trip type
+    other than "All trips" also needs both zones known, as trip_filter does.
+
+    20 rows, columns: end ("Pickup" or "Drop-off"), rank (1-10, 1 = most
+    trips), zone_id, zone_name, borough, trips. Pickup rows first, each list
+    ordered by rank.
+    """
+    joins, where = trip_filter(trip_type)
+    sql = f"""
+        WITH valid AS (
+            SELECT t.pickup_zone_id, t.dropoff_zone_id
+            FROM trip t {joins}
+            WHERE {where}
+        ),
+        counts AS (   -- the end being counted must be a known zone
+            SELECT 'Pickup' AS "end", pickup_zone_id AS zone_id, COUNT(*) AS trips
+            FROM valid WHERE pickup_zone_id NOT IN (264, 265) GROUP BY 2
+            UNION ALL
+            SELECT 'Drop-off', dropoff_zone_id, COUNT(*)
+            FROM valid WHERE dropoff_zone_id NOT IN (264, 265) GROUP BY 2
+        ),
+        ranked AS (   -- ties broken by zone ID, so the order is stable
+            SELECT "end", zone_id, trips,
+                   ROW_NUMBER() OVER (PARTITION BY "end"
+                                      ORDER BY trips DESC, zone_id) AS rank
+            FROM counts
+        )
+        SELECT r."end", r.rank, r.zone_id, z.zone_name, z.borough, r.trips
+        FROM ranked r
+        JOIN zone z ON z.zone_id = r.zone_id
+        WHERE r.rank <= 10
+        ORDER BY r."end" = 'Drop-off', r.rank
+    """
+    return read_sql(engine, sql, {"start": start, "end": end, "trip_type": trip_type})
