@@ -285,7 +285,8 @@ def trips_by_zone(
             WHERE {where}
             GROUP BY 1
         ),
-        areas AS (   -- every known zone, so an area with no trips shows 0
+        areas AS (   -- every known zone, so an area with no trips shows 0; zones the
+                     -- map file draws under one number (56, 103) are added together
             SELECT CASE WHEN z.zone_id = 57 THEN 56
                         WHEN z.zone_id IN (104, 105) THEN 103
                         ELSE z.zone_id END AS zone_id,
