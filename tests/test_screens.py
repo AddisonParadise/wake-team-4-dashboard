@@ -20,12 +20,13 @@ from sqlalchemy import text
 from streamlit.testing.v1 import AppTest
 
 from conftest import scalar
-from dashboard.metrics import when_tiles, where_tiles
+from dashboard.metrics import seasons_tiles, when_tiles, where_tiles
 from test_metrics import (
     END,
     START,
     VALID,
     area_counts,
+    holidays_in_data,
     independent_day_type_hours,
     independent_slots,
     independent_speeds,
@@ -617,3 +618,152 @@ def test_screen1_no_trips_shows_notes(monkeypatch):
     assert not empty.error
     assert empty.info and all("No data" in note.value for note in empty.info)
     assert not empty.metric and not empty.dataframe and not empty.get("plotly_chart")
+
+
+# ============ Issue #18: screen 3, Seasons and holidays ============
+
+YEARS = ["2023", "2024", "2025", "2026"]
+MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+@cache
+def screen3():
+    """Screen 3. Opened inside each test, so a missing screen fails it."""
+    at = open_screen("Seasons")
+    assert not at.error, at.error[0].value
+    return at
+
+
+@cache
+def trips_by_date(engine) -> pd.Series:
+    """Valid trips on every date in the data, counted straight from the trip table."""
+    sql = f"SELECT CAST(pickup_at AS date), COUNT(*) FROM trip WHERE {VALID} GROUP BY 1"
+    whole_range = {"start": date(2023, 1, 1), "end": date(2026, 9, 30)}
+    with engine.connect() as conn:
+        counts = {pd.Timestamp(day): int(n) for day, n in conn.execute(text(sql), whole_range)}
+    days = pd.date_range(whole_range["start"], whole_range["end"])
+    return pd.Series([counts.get(day, 0) for day in days], index=days)
+
+
+def month_averages(engine, year: int) -> dict[str, float]:
+    """Independent average trips per day for each month of a year ({"Jan": ...})."""
+    days = trips_by_date(engine)
+    days = days[days.index.year == year]
+    return {MONTHS[m - 1]: float(v) for m, v in days.groupby(days.index.month).mean().items()}
+
+
+def holiday_changes(engine) -> dict[tuple[str, str], float]:
+    """Independent % change for each (holiday, year) against that month's same weekdays."""
+    days = trips_by_date(engine)
+    changes = {}
+    for name, day in holidays_in_data():
+        day = pd.Timestamp(day)
+        others = days[(days.index.year == day.year) & (days.index.month == day.month)
+                      & (days.index.dayofweek == day.dayofweek) & (days.index != day)]
+        changes[name, str(day.year)] = float((days[day] - others.mean()) / others.mean() * 100)
+    return changes
+
+
+def expected_seasons_tiles(engine) -> dict[str, tuple]:
+    """Each tile's name, value and comparison, from independent daily counts."""
+    days = trips_by_date(engine)
+    averages = month_averages(engine, 2025)
+    busiest = max(averages, key=averages.get)
+    drops = {h: pct for (h, year), pct in holiday_changes(engine).items() if year == "2025"}
+    deepest = min(drops, key=drops.get)
+    return {
+        "2026 trips per day": ("", days["2026-01-01":"2026-09-30"].mean(),
+                               days["2025-01-01":"2025-09-30"].mean()),
+        "Busiest month of 2025": (busiest, averages[busiest],
+                                  days["2025-01-01":"2025-12-31"].mean()),
+        "Biggest holiday drop of 2025": (deepest, drops[deepest], None),
+    }
+
+
+def test_screen3_ac11(engine):
+    """Question 7: one line per year, 45 months in all, January 2025 at 1,498 trips a
+    day; 2025 stands out and its busiest month is labeled."""
+    at = screen3()
+    figures = [json.loads(c.proto.spec) for c in at.get("plotly_chart")]
+    charts = [f for f in figures if any(t["type"] == "scatter" for t in f["data"])]
+    assert len(charts) == 1, "expected one line chart"
+    lines = {t["name"]: t for t in charts[0]["data"]}
+    assert list(lines) == YEARS
+
+    on_screen = {(year, month): value for year, line in lines.items()
+                 for month, value in zip(line["x"], numbers(line["y"]), strict=True)}
+    assert len(on_screen) == 45
+    assert round(on_screen["2025", "Jan"]) == 1_498
+    for year in YEARS:
+        independent = month_averages(engine, int(year))
+        assert list(lines[year]["x"]) == list(independent)  # Jan first; 2026 stops at Sep
+        for month, value in independent.items():
+            assert on_screen[year, month] == pytest.approx(value), (year, month)
+
+    colors = {year: line["line"]["color"] for year, line in lines.items()}
+    assert colors["2023"] == colors["2024"] == colors["2026"] != colors["2025"]
+    labels = " ".join(str(n.get("text", "")) for n in charts[0]["layout"].get("annotations", []))
+    assert "May" in labels and "1,701" in labels
+    assert has_headline(at, "May", "2025", "1,701")
+
+
+def test_screen3_ac13(engine):
+    """Question 8: all 22 holiday dates in a table of holidays by year; Independence Day
+    2025 is -39.7%, Christmas 2025 is -61.6%, and a holiday not yet reached is blank."""
+    at = screen3()
+    rows = table(at, ["Holiday", *YEARS]).set_index("Holiday")
+    assert list(rows.index) == ["New Year's Day", "Memorial Day", "Independence Day",
+                                "Labor Day", "Thanksgiving", "Christmas"]
+    assert number(rows.loc["Independence Day", "2025"]) == pytest.approx(-39.7, abs=0.051)
+    assert number(rows.loc["Christmas", "2025"]) == pytest.approx(-61.6, abs=0.051)
+
+    independent = holiday_changes(engine)
+    assert len(independent) == 22
+    for holiday in rows.index:
+        for year in YEARS:
+            cell = rows.loc[holiday, year]
+            if (holiday, year) in independent:
+                assert number(cell) == pytest.approx(independent[holiday, year], abs=0.051), \
+                    (holiday, year)
+            else:
+                assert pd.isna(cell) or cell == "", (holiday, year)
+    assert has_headline(at, "Christmas 2025", "61.6%")
+
+
+def test_seasons_tiles_reconcile(engine):
+    """Each tile's name, number and comparison equal the independent daily counts."""
+    tiles = seasons_tiles(engine).set_index("tile")
+    expected = expected_seasons_tiles(engine)
+    assert list(tiles.index) == list(expected)
+    for tile, (name, value, compared_with) in expected.items():
+        assert tiles.loc[tile, "name"] == name
+        assert float(tiles.loc[tile, "value"]) == pytest.approx(value)
+        if compared_with is None:
+            assert pd.isna(tiles.loc[tile, "compared_with"])
+        else:
+            assert float(tiles.loc[tile, "compared_with"]) == pytest.approx(compared_with)
+
+
+def test_screen3_opening_sentence_and_tiles(engine):
+    """The screen opens with 2026 against 2025 and 2025's biggest holiday drop (the
+    Design Lead's choice: the drop is 2025's, not all years'), then three tiles."""
+    at = screen3()
+    expected = expected_seasons_tiles(engine)
+    _, this_year, last_year = expected["2026 trips per day"]
+    month, busiest, average = expected["Busiest month of 2025"]
+    holiday, drop, _ = expected["Biggest holiday drop of 2025"]
+
+    opening = at.header[0].value
+    for words in (f"{this_year:,.0f}", f"{abs(this_year / last_year - 1):.1%}",
+                  holiday, "2025", f"{abs(drop):.1f}%"):
+        assert words in opening
+
+    assert len(at.metric) == 3
+    so_far, peak, deepest = at.metric
+    assert (so_far.label, so_far.value) == ("2026 trips per day", f"{this_year:,.0f}")
+    assert so_far.delta == f"{this_year - last_year:+,.0f} vs same months 2025"
+    assert (peak.label, peak.value) == (f"Busiest month of 2025: {month}", f"{busiest:,.0f}")
+    assert peak.delta == f"{busiest - average:+,.0f} vs 2025 average"
+    assert deepest.label.startswith(f"Biggest holiday drop of 2025: {holiday}")
+    assert deepest.value == f"{drop:.1f}%"
+    assert "vs same weekday" in f"{deepest.label} {deepest.delta}"

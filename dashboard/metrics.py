@@ -659,6 +659,28 @@ def holiday_effect(engine: sqlalchemy.Engine) -> pd.DataFrame:
     return read_sql(engine, sql, {"start": DATA_START, "end": DATA_END})
 
 
+def seasons_tiles(
+    engine: sqlalchemy.Engine,
+    *,
+    months: pd.DataFrame | None = None,
+    holidays: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """Screen 3's tiles: 2026 so far, and 2025's busiest month and biggest holiday drop.
+
+    3 rows, columns: tile ("2026 trips per day", "Busiest month of 2025",
+    "Biggest holiday drop of 2025", in that order), name ("" for the first,
+    then "May" and "Christmas"), value, compared_with. Values are unrounded.
+    The first two are average trips per day (trips / calendar days): January
+    to September 2026 compares with the same months of 2025, and the busiest
+    month with all of 2025. The holiday drop is metric 8's pct_diff (-61.6
+    means 61.6% below), already a comparison, so its compared_with is blank.
+
+    Pass months and holidays (metrics 7 and 8) if they are already loaded, to
+    save running their queries again.
+    """
+    raise NotImplementedError("Issue #18")
+
+
 # --- Screen 4: money by trip type (Issue #14) ----------------------------------
 #
 # Valid trips in the period with both zones known, one row per trip, tagged
