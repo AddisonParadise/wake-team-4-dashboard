@@ -4,7 +4,7 @@ A template for a Streamlit dashboard on the course PostgreSQL server: the
 connection already set up for Streamlit Community Cloud, a data layer, and a
 test suite.
 
-**Live app:** <paste your Community Cloud link here>
+**Live app:** https://wake-team-4-dashboard.streamlit.app/
 
 ---
 
