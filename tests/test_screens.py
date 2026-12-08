@@ -19,6 +19,7 @@ import pytest
 from sqlalchemy import text
 from streamlit.testing.v1 import AppTest
 
+from conftest import scalar
 from dashboard.metrics import when_tiles, where_tiles
 from test_metrics import (
     END,
@@ -549,15 +550,20 @@ def test_screen1_ac21(engine):
 # --- The opening sentence and tiles design.md draws on screen 1 ------------------
 
 
-def expected_when_tiles(engine) -> dict[str, tuple]:
-    """Each tile's name, value and comparison, from independent counts.
+def overall_speed(engine) -> float:
+    """Average speed over the period: all speed trips' miles / hours, not split by slot."""
+    sql = f"""SELECT SUM(distance_miles)
+                     / (SUM(EXTRACT(EPOCH FROM dropoff_at) - EXTRACT(EPOCH FROM pickup_at)) / 3600)
+              FROM trip WHERE {VALID} AND distance_miles > 0"""
+    return float(scalar(engine, sql, {"start": START, "end": END}))
 
-    The slowest slot's comparison is left out: spec.md does not yet allow an
-    all-day average speed.
-    """
+
+def expected_when_tiles(engine) -> dict[str, tuple]:
+    """Each tile's name, value and comparison, from independent counts."""
     slots, hours = slot_averages(engine), independent_day_type_hours(engine)
     speeds = independent_speeds(engine)
     average = sum(slots.values()) / len(slots)
+    average_speed = overall_speed(engine)
 
     def short(slot):
         return f"{DAYS[slot[0] - 1][:3]} {CLOCK[slot[1]]}"
@@ -570,7 +576,7 @@ def expected_when_tiles(engine) -> dict[str, tuple]:
         "Busiest slot": (short(busiest), slots[busiest], average),
         "Quietest slot": (short(quietest), slots[quietest], average),
         "Weekday peak": (CLOCK[weekday], hours["Weekday", weekday], weekend_peak),
-        "Slowest slot": (short(slowest), speeds[slowest], None),
+        "Slowest slot": (short(slowest), speeds[slowest], average_speed),
     }
 
 
@@ -582,8 +588,7 @@ def test_when_tiles_reconcile(engine):
     for tile, (name, value, compared_with) in expected.items():
         assert tiles.loc[tile, "name"] == name
         assert float(tiles.loc[tile, "value"]) == pytest.approx(value)
-        if compared_with is not None:
-            assert float(tiles.loc[tile, "compared_with"]) == pytest.approx(compared_with)
+        assert float(tiles.loc[tile, "compared_with"]) == pytest.approx(compared_with)
 
 
 def test_screen1_opening_sentence_and_tiles(engine):
@@ -594,14 +599,13 @@ def test_screen1_opening_sentence_and_tiles(engine):
         assert words in opening
 
     versus = {"Busiest slot": "vs avg slot", "Quietest slot": "vs avg slot",
-              "Weekday peak": "vs weekend"}
+              "Weekday peak": "vs weekend", "Slowest slot": "vs avg speed"}
     expected = expected_when_tiles(engine)
     assert len(at.metric) == 4
     for tile, (label, (name, value, compared_with)) in zip(at.metric, expected.items()):
         assert tile.label == f"{label}: {name}"
         assert tile.value.startswith(f"{value:.1f}")
-        if compared_with is not None:
-            assert tile.delta == f"{value - compared_with:+.1f} {versus[label]}"
+        assert tile.delta == f"{value - compared_with:+.1f} {versus[label]}"
 
 
 def test_screen1_no_trips_shows_notes(monkeypatch):

@@ -266,7 +266,8 @@ def when_tiles(
     weekday peak), value (average trips per hour; miles per hour for the
     slowest slot), compared_with. The busiest and quietest slots compare with
     the plain average of the period's slots; the weekday peak with the weekend
-    peak (metric 3). Values are unrounded. No rows when the period has no trips.
+    peak (metric 3); the slowest slot with the average speed (total miles /
+    total trip hours over speed trips). Values are unrounded. No rows when the period has no trips.
     """
     raise NotImplementedError("Issue #16")
 
