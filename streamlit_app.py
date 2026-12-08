@@ -307,6 +307,11 @@ def where_routes(filters: tuple, trip_type: str, about: str) -> None:
 # ---- Screen 3: Seasons ------------------------------------------------------
 
 
+def points(pct: float) -> str:
+    """A percentage stored in points, as metric 8 is (-61.6), written the house way."""
+    return charts.fmt(pct / 100, "percent")
+
+
 def seasons() -> None:
     st.sidebar.caption("Filters: none. Always "
                        f"{period_words(metrics.DATA_START, metrics.DATA_END)}.")
@@ -330,7 +335,7 @@ def seasons_summary(so_far: pd.Series, busiest: pd.Series, drop: pd.Series) -> N
         f"2026 is running at {charts.fmt(so_far['value'], 'count')} trips a day, "
         f"{charts.fmt(abs(growth), 'percent')} {direction} the same months of 2025; the "
         f"biggest holiday drop of 2025 was {drop['name']}, at "
-        f"{charts.fmt(abs(drop['value']) / 100, 'percent')}."
+        f"{points(abs(drop['value']))}."
     )
     charts.kpi_row([
         {"label": "2026 trips per day", "value": so_far["value"], "kind": "count",
@@ -363,14 +368,13 @@ def seasons_months(months: pd.DataFrame, busiest: pd.Series) -> None:
 def seasons_holidays(holidays: pd.DataFrame, drop: pd.Series) -> None:
     """Question 8: each holiday against the same weekday that month, by year."""
     charts.headline(
-        f"{drop['name']} 2025 cut trips by {charts.fmt(abs(drop['value']) / 100, 'percent')}",
+        f"{drop['name']} 2025 cut trips by {points(abs(drop['value']))}",
         "Trips against the same weekday that month | blank = not yet in the data",
     )
     by_year = holidays.assign(year=pd.to_datetime(holidays["holiday_date"]).dt.year.astype(str))
     grid = by_year.pivot(index="holiday", columns="year", values="pct_diff")
     grid = grid.loc[holidays["holiday"].unique()]  # calendar order, not A to Z
-    rows = grid.apply(lambda column: column.map(
-        lambda pct: "" if pd.isna(pct) else charts.fmt(pct / 100, "percent")))
+    rows = grid.map(lambda pct: "" if pd.isna(pct) else points(pct))
     table(rows.rename_axis("Holiday").reset_index(), {})
 
 
