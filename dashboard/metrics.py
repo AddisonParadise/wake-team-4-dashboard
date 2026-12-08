@@ -142,11 +142,14 @@ def busiest_quietest_slots(
     extreme), dow, day, hour, avg_trips.
     """
     slots = avg_trips_per_slot(engine, start, end, trip_type)
-    lists = []
-    for name, ranked in (("Busiest", slots.nlargest(10, "avg_trips")),
-                         ("Quietest", slots.nsmallest(10, "avg_trips"))):
-        ranked = ranked.copy()
-        ranked.insert(0, "list", name)
-        ranked.insert(1, "rank", range(1, 11))
-        lists.append(ranked)
-    return pd.concat(lists, ignore_index=True)
+
+    def ranked_list(name: str, top10: pd.DataFrame) -> pd.DataFrame:
+        return top10.assign(list=name, rank=range(1, 11))[
+            ["list", "rank", "dow", "day", "hour", "avg_trips"]
+        ]
+
+    return pd.concat(
+        [ranked_list("Busiest", slots.nlargest(10, "avg_trips")),
+         ranked_list("Quietest", slots.nsmallest(10, "avg_trips"))],
+        ignore_index=True,
+    )
