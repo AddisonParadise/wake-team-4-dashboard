@@ -145,13 +145,17 @@ def busiest_quietest_slots(
     start=DEFAULT_START,
     end=DEFAULT_END,
     trip_type: str = "All trips",
+    *,
+    slots: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Metric 2: metric 1 ranked, the 10 busiest and the 10 quietest slots.
 
     20 rows, columns: list ("Busiest" or "Quietest"), rank (1-10, 1 = most
-    extreme), dow, day, hour, avg_trips.
+    extreme), dow, day, hour, avg_trips. Pass slots (metric 1 for the same
+    filters) if it is already loaded, to save running its query again.
     """
-    slots = avg_trips_per_slot(engine, start, end, trip_type)
+    if slots is None:
+        slots = avg_trips_per_slot(engine, start, end, trip_type)
 
     def ranked_list(name: str, top10: pd.DataFrame) -> pd.DataFrame:
         return top10.assign(list=name, rank=range(1, 11))[
@@ -264,6 +268,10 @@ def when_tiles(
     start=DEFAULT_START,
     end=DEFAULT_END,
     trip_type: str = "All trips",
+    *,
+    slots: pd.DataFrame | None = None,
+    curve: pd.DataFrame | None = None,
+    speeds: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Screen 1's tiles: the busiest, quietest and slowest slots, and the weekday peak.
 
@@ -275,9 +283,13 @@ def when_tiles(
     peak (metric 3); the slowest slot with the average speed (total miles /
     total trip hours over speed trips). Values are unrounded. No rows when the period has no trips.
     A period with no weekday, or no moving trip, leaves out that tile's row.
+
+    Pass slots, curve and speeds (metrics 1, 3 and 14 for the same filters) if
+    they are already loaded, to save running their queries again.
     """
     filters = (start, end, trip_type)
-    slots = avg_trips_per_slot(engine, *filters)
+    if slots is None:
+        slots = avg_trips_per_slot(engine, *filters)
     if slots["avg_trips"].sum() == 0:
         return pd.DataFrame(columns=["tile", "name", "value", "compared_with"])
     average_slot = slots["avg_trips"].mean()
@@ -292,14 +304,17 @@ def when_tiles(
         rows.append((tile, slot_name(slot), slot["avg_trips"], average_slot))
 
     # A short period may hold no weekday (no tile) or no weekend (no comparison).
-    curve = weekday_weekend_curve(engine, *filters)
+    if curve is None:
+        curve = weekday_weekend_curve(engine, *filters)
     peaks = curve[curve["is_peak"]].set_index("day_type")
     if "Weekday" in peaks.index:
         peak = peaks.loc["Weekday"]
         weekend_peak = peaks["avg_trips"].get("Weekend")
         rows.append(("Weekday peak", clock(peak["hour"]), peak["avg_trips"], weekend_peak))
 
-    speeds = avg_speed_per_slot(engine, *filters).dropna(subset=["speed_mph"])
+    if speeds is None:
+        speeds = avg_speed_per_slot(engine, *filters)
+    speeds = speeds.dropna(subset=["speed_mph"])
     if not speeds.empty:
         slowest = speeds.loc[speeds["speed_mph"].idxmin()]
         rows.append(("Slowest slot", slot_name(slowest), slowest["speed_mph"],

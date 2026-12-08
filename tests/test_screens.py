@@ -605,7 +605,8 @@ def test_screen1_opening_sentence_and_tiles(engine):
     for tile, (label, (name, value, compared_with)) in zip(at.metric, expected.items()):
         assert tile.label == f"{label}: {name}"
         assert tile.value.startswith(f"{value:.1f}")
-        assert tile.delta == f"{value - compared_with:+.1f} {versus[label]}"
+        unit = " mph" if label == "Slowest slot" else ""
+        assert tile.delta == f"{value - compared_with:+.1f}{unit} {versus[label]}"
 
 
 def test_screen1_no_trips_shows_notes(monkeypatch):

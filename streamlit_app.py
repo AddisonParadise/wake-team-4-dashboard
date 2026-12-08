@@ -23,9 +23,12 @@ NUMBER = st.column_config.NumberColumn
 # Cached for ten minutes: every viewer shares one answer instead of each
 # sending the same query to the server.
 @st.cache_data(ttl=600)
-def load(figure: str, *filters) -> pd.DataFrame:
-    """One figure: the function of that name in dashboard/metrics.py."""
-    return getattr(metrics, figure)(db.get_engine(), *filters)
+def load(figure: str, *filters, **loaded) -> pd.DataFrame:
+    """One figure: the function of that name in dashboard/metrics.py.
+
+    loaded: figures already loaded that this one builds on, to save queries.
+    """
+    return getattr(metrics, figure)(db.get_engine(), *filters, **loaded)
 
 
 @st.cache_data
@@ -54,16 +57,19 @@ def change(value, compared_with) -> float | None:
 
 
 def when() -> None:
-    # The default filters. Issues #20 to #23 turn these into controls.
+    # The default filters. Issues #20 (date range) and #21 (trip type) turn these into controls.
     start, end = metrics.DEFAULT_START, metrics.DEFAULT_END
     trip_type = "All trips"
     filters = (start, end, trip_type)
     about = f"{period_words(start, end)} | {trip_type}"
 
-    tiles = load("when_tiles", *filters)
+    slots = load("avg_trips_per_slot", *filters)
+    tiles = load("when_tiles", *filters, slots=slots,
+                 curve=load("weekday_weekend_curve", *filters),
+                 speeds=load("avg_speed_per_slot", *filters))
     if tiles.empty:
         return charts.nothing_to_show("these filters")
-    ranked = with_hours(load("busiest_quietest_slots", *filters))
+    ranked = with_hours(load("busiest_quietest_slots", *filters, slots=slots))
     busiest, quietest = (ranked[ranked["list"] == name] for name in ("Busiest", "Quietest"))
 
     when_summary(tiles, busiest.iloc[0], quietest.iloc[0])
