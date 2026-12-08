@@ -378,7 +378,42 @@ def where_tiles(
     route", in that order), name (the zone's name, or "A to B" for the
     route), trips, trips_year_earlier.
     """
-    raise NotImplementedError("Issue #17")
+    zones = top_zones(engine, start, end, trip_type)
+    pickup = zones[zones["end"] == "Pickup"].head(1)
+    dropoff = zones[zones["end"] == "Drop-off"].head(1)
+    route = top_routes(engine, start, end, trip_type).head(1)
+    columns = ["tile", "name", "trips", "trips_year_earlier"]
+    if pickup.empty or dropoff.empty or route.empty:
+        return pd.DataFrame(columns=columns)  # no trips in the period
+    pickup, dropoff, route = pickup.iloc[0], dropoff.iloc[0], route.iloc[0]
+
+    before_start, before_end = (
+        (pd.Timestamp(day) - pd.DateOffset(years=1)).date() for day in (start, end)
+    )
+    before = [float("nan")] * 3
+    if before_start >= pd.Timestamp(DATA_START).date():
+        joins, where = trip_filter(trip_type)
+        sql = f"""
+            SELECT COUNT(*) FILTER (WHERE t.pickup_zone_id = :pickup) AS pickup,
+                   COUNT(*) FILTER (WHERE t.dropoff_zone_id = :dropoff) AS dropoff,
+                   COUNT(*) FILTER (WHERE t.pickup_zone_id = :route_from
+                                      AND t.dropoff_zone_id = :route_to) AS route
+            FROM trip t {joins}
+            WHERE {where}
+        """
+        before = read_sql(engine, sql, {
+            "start": before_start, "end": before_end, "trip_type": trip_type,
+            "pickup": int(pickup["zone_id"]), "dropoff": int(dropoff["zone_id"]),
+            "route_from": int(route["pickup_zone_id"]),
+            "route_to": int(route["dropoff_zone_id"]),
+        }).iloc[0].tolist()
+
+    route_name = f"{route['pickup_zone_name']} to {route['dropoff_zone_name']}"
+    return pd.DataFrame([
+        ("Top pickup zone", pickup["zone_name"], pickup["trips"], before[0]),
+        ("Top drop-off zone", dropoff["zone_name"], dropoff["trips"], before[1]),
+        ("Top route", route_name, route["trips"], before[2]),
+    ], columns=columns)
 
 
 # The whole data range: metric 7 and 8 ignore the period filter (spec AC-12).
