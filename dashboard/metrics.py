@@ -202,3 +202,41 @@ def top_zones(
         ORDER BY r."end" = 'Drop-off', r.rank
     """
     return read_sql(engine, sql, {"start": start, "end": end, "trip_type": trip_type})
+
+
+# --- Screen 4: money by trip type (Issue #14) ----------------------------------
+
+
+def revenue_by_trip_type(
+    engine: sqlalchemy.Engine,
+    start=DEFAULT_START,
+    end=DEFAULT_END,
+) -> pd.DataFrame:
+    """Metric 9: trips, revenue and share of revenue for each trip type.
+
+    Valid trips in the period with both zones known (not 264 or 265), grouped
+    by trip type (Airport, Within Manhattan, Outer boroughs). Revenue is
+    total_amount - tip_amount. Share is the type's revenue divided by the
+    revenue of all three types, as a fraction (0.491 = 49.1%).
+
+    3 rows, ordered by revenue, largest first. Columns: trip_type, trips,
+    revenue (unrounded), share (unrounded fraction).
+    """
+    raise NotImplementedError("Issue #14")
+
+
+def revenue_per_trip_and_hour(
+    engine: sqlalchemy.Engine,
+    start=DEFAULT_START,
+    end=DEFAULT_END,
+) -> pd.DataFrame:
+    """Metric 10: revenue per trip and per trip hour for each trip type.
+
+    Same trips as metric 9. Revenue per trip = total revenue / trip count;
+    revenue per trip hour = total revenue / total trip hours, where trip hours
+    are (dropoff_at - pickup_at) in hours.
+
+    3 rows, ordered by revenue per trip hour, largest first. Columns:
+    trip_type, revenue_per_trip, revenue_per_trip_hour (both unrounded).
+    """
+    raise NotImplementedError("Issue #14")

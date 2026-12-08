@@ -11,7 +11,13 @@ import pandas as pd
 from sqlalchemy import text
 
 from conftest import scalar
-from dashboard.metrics import avg_trips_per_slot, busiest_quietest_slots, top_zones
+from dashboard.metrics import (
+    avg_trips_per_slot,
+    busiest_quietest_slots,
+    revenue_by_trip_type,
+    revenue_per_trip_and_hour,
+    top_zones,
+)
 
 START, END = date(2025, 10, 1), date(2026, 9, 30)  # spec: default 12-month period
 
@@ -195,3 +201,95 @@ def test_ac7_airport_top_pickup_82(engine):
     df = top_zones(engine, START, END, "Airport")
     top_pickup = df[df["end"] == "Pickup"].iloc[0]
     assert (top_pickup["zone_id"], top_pickup["trips"]) == (82, 5_052)
+
+
+# --- Issue #14: metrics 9 and 10, revenue by trip type ------------------------
+#
+# Independent road: no zone join and no CASE expression. Each trip type is
+# counted on its own with the rules written out in TRIP_TYPE_RULES, and revenue
+# is summed as two separate totals, SUM(total_amount) - SUM(tip_amount).
+
+
+def independent_money(engine, start: date = START, end: date = END) -> dict[str, dict]:
+    """Trips, revenue and trip hours for each trip type, one query per type."""
+    out = {}
+    for trip_type, extra in TRIP_TYPE_RULES.items():
+        sql = f"""
+            SELECT COUNT(*) AS trips,
+                   SUM(total_amount) - SUM(tip_amount) AS revenue,
+                   EXTRACT(EPOCH FROM SUM(dropoff_at - pickup_at)) / 3600 AS hours
+            FROM trip WHERE {VALID} {extra}
+        """
+        with engine.connect() as conn:
+            row = conn.execute(text(sql), {"start": start, "end": end}).one()
+        out[trip_type] = {"trips": int(row.trips), "revenue": float(row.revenue),
+                          "hours": float(row.hours)}
+    return out
+
+
+def _by_type(df: pd.DataFrame) -> dict[str, pd.Series]:
+    assert sorted(df["trip_type"]) == sorted(TRIP_TYPE_RULES), df["trip_type"].tolist()
+    return {r["trip_type"]: r for _, r in df.iterrows()}
+
+
+def test_metric9_reconciles(engine):
+    """Each type's trips and revenue match the independent per-type totals, and
+    each share is its revenue over the three types' revenue."""
+    ind = independent_money(engine)
+    total_revenue = sum(v["revenue"] for v in ind.values())
+    rows = _by_type(revenue_by_trip_type(engine, START, END))
+    for trip_type, v in ind.items():
+        r = rows[trip_type]
+        assert int(r["trips"]) == v["trips"]
+        assert round(float(r["revenue"]), 2) == round(v["revenue"], 2)
+        assert round(float(r["share"]), 6) == round(v["revenue"] / total_revenue, 6)
+
+
+def test_metric10_reconciles(engine):
+    """Revenue per trip and per trip hour match the independent totals divided out."""
+    ind = independent_money(engine)
+    rows = _by_type(revenue_per_trip_and_hour(engine, START, END))
+    for trip_type, v in ind.items():
+        r = rows[trip_type]
+        assert round(float(r["revenue_per_trip"]), 4) == round(v["revenue"] / v["trips"], 4)
+        assert round(float(r["revenue_per_trip_hour"]), 4) == round(v["revenue"] / v["hours"], 4)
+
+
+def test_ac14_revenue_by_trip_type(engine):
+    """AC-14: 12 months -> 502,155 trips in all; trips, revenue and share per type."""
+    df = revenue_by_trip_type(engine, START, END)
+    assert len(df) == 3
+    assert int(df["trips"].sum()) == 502_155
+    rows = _by_type(df)
+    expected = {
+        "Outer boroughs": (208_921, 5_594_540, 49.1),
+        "Within Manhattan": (275_352, 5_026_516, 44.2),
+        "Airport": (17_882, 762_420, 6.7),
+    }
+    for trip_type, (trips, revenue, share_pct) in expected.items():
+        r = rows[trip_type]
+        assert (int(r["trips"]), round(float(r["revenue"])),
+                round(float(r["share"]) * 100, 1)) == (trips, revenue, share_pct), trip_type
+
+
+def test_ac15_2024_trip_counts(engine):
+    """AC-15: 1 Jan to 31 Dec 2024 -> Airport 26,268; Outer boroughs 249,299;
+    Within Manhattan 355,410 trips."""
+    rows = _by_type(revenue_by_trip_type(engine, date(2024, 1, 1), date(2024, 12, 31)))
+    assert {t: int(r["trips"]) for t, r in rows.items()} == {
+        "Airport": 26_268, "Outer boroughs": 249_299, "Within Manhattan": 355_410}
+
+
+def test_ac16_revenue_per_trip_and_hour(engine):
+    """AC-16: 12 months -> revenue per trip $42.64 / $18.25 / $26.78 and per trip
+    hour $119.88 / $81.44 / $74.11 (Airport / Within Manhattan / Outer boroughs)."""
+    rows = _by_type(revenue_per_trip_and_hour(engine, START, END))
+    expected = {
+        "Airport": (42.64, 119.88),
+        "Within Manhattan": (18.25, 81.44),
+        "Outer boroughs": (26.78, 74.11),
+    }
+    for trip_type, (per_trip, per_hour) in expected.items():
+        r = rows[trip_type]
+        assert (round(float(r["revenue_per_trip"]), 2),
+                round(float(r["revenue_per_trip_hour"]), 2)) == (per_trip, per_hour), trip_type
