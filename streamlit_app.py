@@ -9,6 +9,7 @@ Filters (dropdowns, sliders, dates) pass values to the queries as parameters.
 
 import calendar
 import json
+from datetime import date
 from pathlib import Path
 
 import pandas as pd
@@ -49,6 +50,30 @@ def period_words(start, end) -> str:
     return " - ".join(f"{day.day} {day:%b %Y}" for day in days)
 
 
+def as_day(value) -> date:
+    return pd.Timestamp(value).date()
+
+
+def date_range() -> tuple[date, date]:
+    """The sidebar's Date range picker (screens 1, 2 and 4), limited to the data.
+
+    spec.md: the range cannot go outside 1 Jan 2023 - 30 Sep 2026 (AC-3) and opens
+    on the latest 12 months. The limits only widen if the default itself lies
+    outside the data, which happens only when tests open a screen on such a period.
+    While the reader has picked a start but no end yet, the screen waits.
+    """
+    default = (as_day(metrics.DEFAULT_START), as_day(metrics.DEFAULT_END))
+    picked = st.sidebar.date_input(
+        "Date range", value=default,
+        min_value=min(as_day(metrics.DATA_START), default[0]),
+        max_value=max(as_day(metrics.DATA_END), default[1]),
+    )
+    if len(picked) < 2:
+        st.info("Pick an end date for the range.")
+        st.stop()
+    return picked[0], picked[1]
+
+
 def change(value, compared_with) -> float | None:
     """A tile's change against its comparison; none when there is nothing to compare."""
     return None if pd.isna(compared_with) else value - compared_with
@@ -58,9 +83,8 @@ def change(value, compared_with) -> float | None:
 
 
 def when() -> None:
-    # The default filters. Issues #20 (date range) and #21 (trip type) turn these into controls.
-    start, end = metrics.DEFAULT_START, metrics.DEFAULT_END
-    trip_type = "All trips"
+    start, end = date_range()
+    trip_type = "All trips"  # Issue #21 turns this into a control.
     filters = (start, end, trip_type)
     about = f"{period_words(start, end)} | {trip_type}"
 
@@ -174,9 +198,8 @@ MERGED_AREAS = {56: "Corona (zones 56 and 57)",
 
 
 def where() -> None:
-    # The default filters. Issues #20 and #21 turn these into controls.
-    start, end = metrics.DEFAULT_START, metrics.DEFAULT_END
-    trip_type = "All trips"
+    start, end = date_range()
+    trip_type = "All trips"  # Issue #21 turns this into a control.
     filters = (start, end, trip_type)
     about = f"{period_words(start, end)} | {trip_type}"
 
@@ -387,8 +410,7 @@ def house(column: pd.Series, kind: str) -> pd.Series:
 
 
 def money() -> None:
-    # The default period. Issue #20 turns it into a date picker.
-    filters = (metrics.DEFAULT_START, metrics.DEFAULT_END)
+    filters = date_range()
     by_type = load("revenue_by_trip_type", *filters)
     if by_type.empty:
         return charts.nothing_to_show("this date range")
