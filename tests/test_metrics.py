@@ -11,6 +11,7 @@ from datetime import date
 from pathlib import Path
 
 import pandas as pd
+import pytest
 from sqlalchemy import text
 
 from conftest import scalar
@@ -99,6 +100,73 @@ def test_metric2_reconciles(engine):
     assert round(float(quietest["avg_trips"].iloc[0]), 1) == round(float(bottom["avg_trips"].iloc[0]), 1)
 
 
+# --- Issue #29: metric 1 slot by slot, every trip type --------------------------
+
+# Trip-type rule from spec.md, shared by every check below that needs it (Issue #29,
+# Issue #8 and later). Written out independently of TRIP_TYPE_CASE in
+# dashboard/metrics.py: one plain condition per type, boroughs looked up with
+# IN (subquery) rather than a join, and no CASE expression.
+AIRPORT = "(pickup_zone_id IN (1, 132, 138) OR dropoff_zone_id IN (1, 132, 138))"
+BOTH_KNOWN = "pickup_zone_id NOT IN (264, 265) AND dropoff_zone_id NOT IN (264, 265)"
+# Manhattan zones by ID, so the trip-type rule needs no join to the zone table.
+MANHATTAN = "(SELECT zone_id FROM zone WHERE borough = 'Manhattan')"
+BOTH_MANHATTAN = f"(pickup_zone_id IN {MANHATTAN} AND dropoff_zone_id IN {MANHATTAN})"
+TRIP_TYPE_RULES = {
+    "Airport": f"AND {BOTH_KNOWN} AND {AIRPORT}",
+    "Within Manhattan": f"AND {BOTH_KNOWN} AND NOT {AIRPORT} AND {BOTH_MANHATTAN}",
+    "Outer boroughs": f"AND {BOTH_KNOWN} AND NOT {AIRPORT} AND NOT {BOTH_MANHATTAN}",
+}
+
+
+def independent_slots_by_type(engine, trip_type: str) -> pd.DataFrame:
+    """Metric 1 for one trip type by a simpler road: raw counts per slot under the
+    spec's trip-type rule, divided by weekdays counted in Python."""
+    with engine.connect() as conn:
+        counts = pd.read_sql(
+            text(
+                f"""SELECT EXTRACT(ISODOW FROM pickup_at)::int AS dow,
+                           EXTRACT(HOUR FROM pickup_at)::int AS hour,
+                           COUNT(*) AS trips
+                    FROM trip
+                    WHERE {VALID} {TRIP_TYPE_RULES[trip_type]}
+                    GROUP BY 1, 2"""
+            ),
+            conn,
+            params={"start": START, "end": END},
+        )
+    n = dates_per_weekday(START, END)
+    counts["avg_trips"] = counts["trips"] / counts["dow"].map(n)
+    return counts
+
+
+def assert_every_slot_matches(on_screen: pd.DataFrame, independent: pd.DataFrame) -> None:
+    """All 168 slots on screen equal the independent averages; a slot the
+    independent query has no trips for must show 0."""
+    grid = pd.MultiIndex.from_product([range(1, 8), range(24)], names=["dow", "hour"])
+    screen = on_screen.set_index(["dow", "hour"])["avg_trips"].astype(float)
+    assert len(screen) == 168 and screen.index.is_unique, "expected 168 distinct slots"
+    screen = screen.reindex(grid)  # a missing slot becomes NaN and fails below
+    ind = independent.set_index(["dow", "hour"])["avg_trips"].astype(float)
+    ind = ind.reindex(grid, fill_value=0.0)
+    diff = (screen - ind).abs()
+    bad = diff[~(diff <= 1e-6)]
+    assert bad.empty, f"{len(bad)} of 168 slots differ, e.g. {bad.head().to_dict()}"
+
+
+def test_metric1_every_slot_reconciles_all_trips(engine):
+    """Every heat map cell for All trips equals the independent slot average."""
+    on_screen = avg_trips_per_slot(engine, START, END, "All trips")
+    assert_every_slot_matches(on_screen, independent_slots(engine))
+
+
+@pytest.mark.parametrize("trip_type", ["Airport", "Within Manhattan", "Outer boroughs"])
+def test_metric1_every_slot_reconciles_by_trip_type(engine, trip_type):
+    """Every heat map cell for each Trip type choice equals an independent
+    count that writes the spec's trip-type rule out itself."""
+    on_screen = avg_trips_per_slot(engine, START, END, trip_type)
+    assert_every_slot_matches(on_screen, independent_slots_by_type(engine, trip_type))
+
+
 # --- Acceptance ---------------------------------------------------------------
 
 
@@ -141,18 +209,7 @@ def test_ac4_busiest_and_quietest_slots(engine):
 
 
 # --- Issue #8: metric 4, top pickup and drop-off zones ------------------------
-
-AIRPORT = "(pickup_zone_id IN (1, 132, 138) OR dropoff_zone_id IN (1, 132, 138))"
-BOTH_KNOWN = "pickup_zone_id NOT IN (264, 265) AND dropoff_zone_id NOT IN (264, 265)"
-# Manhattan zones by ID, so the trip-type rule needs no join to the zone table.
-MANHATTAN = "(SELECT zone_id FROM zone WHERE borough = 'Manhattan')"
-BOTH_MANHATTAN = f"(pickup_zone_id IN {MANHATTAN} AND dropoff_zone_id IN {MANHATTAN})"
-# Each trip type's rule from spec.md, written out independently of dashboard/metrics.py.
-TRIP_TYPE_RULES = {
-    "Airport": f"AND {BOTH_KNOWN} AND {AIRPORT}",
-    "Within Manhattan": f"AND {BOTH_KNOWN} AND NOT {AIRPORT} AND {BOTH_MANHATTAN}",
-    "Outer boroughs": f"AND {BOTH_KNOWN} AND NOT {AIRPORT} AND NOT {BOTH_MANHATTAN}",
-}
+# (Uses the shared trip-type rule, TRIP_TYPE_RULES, defined in the Issue #29 section.)
 
 
 def zone_counts(engine, column: str, extra: str = "") -> dict[int, int]:
