@@ -155,6 +155,23 @@ def busiest_quietest_slots(
     )
 
 
+def avg_speed_per_slot(
+    engine: sqlalchemy.Engine,
+    start=DEFAULT_START,
+    end=DEFAULT_END,
+    trip_type: str = "All trips",
+) -> pd.DataFrame:
+    """Metric 14: average trip speed (mph) in each day-and-hour slot.
+
+    Total miles divided by total trip hours over speed trips (valid trips with
+    distance_miles > 0) started in the slot; not an average of each trip's
+    speed. One row per slot (168 rows), columns: dow (1 = Monday ... 7 =
+    Sunday), day (full name), hour (0-23), speed_mph (unrounded; missing when
+    the slot has no trips, never 0).
+    """
+    raise NotImplementedError("Issue #7")
+
+
 def day_type(timestamp: str) -> str:
     """SQL for 'Weekday' (Mon-Fri) or 'Weekend' (Sat-Sun) of a date or timestamp."""
     return f"CASE WHEN EXTRACT(ISODOW FROM {timestamp}) >= 6 THEN 'Weekend' ELSE 'Weekday' END"
