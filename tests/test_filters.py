@@ -12,8 +12,8 @@ import json
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from test_metrics import band_pickup_counts, day_type_dates
-from test_screens import APP, has_headline, headlines, open_where, table, traces
+from test_metrics import area_counts, band_pickup_counts, day_type_dates
+from test_screens import APP, has_headline, headlines, numbers, open_where, table, traces
 
 Q5_COLUMNS = ["Zone", "Borough", "Trips per day"]
 ROUTE_COLUMNS = ["From", "To", "Trips", "Share"]
@@ -91,3 +91,72 @@ def test_ac9_only_question5_table_changes(where_app, engine):
     open_where(at)
     check_question5(at, engine, "Weekend", "6-10am")
     assert everything_but_question5(at) == before
+
+
+# --- Issue #23: the Map shows switch on screen 2 -------------------------------
+#
+# design.md draws Map shows as a radio, (o) Pickups ( ) Drop-offs, beside the
+# map; spec.md screen 2 says it changes the map only (AC-20). The map is checked
+# against area_counts in test_metrics.py, an independent per-zone count of the
+# trip table that never calls dashboard/metrics.py.
+
+def map_switch(at):
+    found = [r for r in at.radio if r.label == "Map shows"]
+    assert found, "Screen 2 has no Map shows switch yet"
+    return found[0]
+
+
+def map_areas(at) -> tuple[list[int], list[float], dict[int, int]]:
+    """The one map on screen: its areas, their shading, and each area's hover count."""
+    maps = traces(at, "choroplethmap")
+    assert len(maps) == 1
+    zones = [int(z) for z in numbers(maps[0]["locations"])]
+    shade = numbers(maps[0]["z"])
+    trips = {z: int(row[1]) for z, row in zip(zones, maps[0]["customdata"])}
+    return zones, shade, trips
+
+
+def everything_but_the_map(at) -> dict:
+    """Every other figure on screen 2: tiles, question 4 bars, question 5 table,
+    routes, and every headline and note except the map's own."""
+    def is_map(words: str) -> bool:
+        return " has the most " in words or words.startswith("Trips by taxi zone")
+
+    return {
+        "tiles": [(m.label, m.value) for m in at.metric],
+        "q4 bars": json.dumps(traces(at, "bar"), sort_keys=True),
+        "q5 table": table(at, Q5_COLUMNS).to_dict("list"),
+        "q6 routes": table(at, ROUTE_COLUMNS).to_dict("list"),
+        "headlines": [h for h in headlines(at) if not is_map(h)],
+        "captions": [c.value for c in at.caption if not is_map(c.value)],
+    }
+
+
+def test_ac20_map_switch_to_dropoffs(where_app, engine):
+    at = where_app
+    switch = map_switch(at)
+
+    # spec.md screen 2: the two choices, and Pickups as the opening choice.
+    assert list(switch.options) == ["Pickups", "Drop-offs"]
+    assert switch.value == "Pickups"
+    before = everything_but_the_map(at)
+
+    map_switch(at).set_value("Drop-offs").run()
+    open_where(at)
+    zones, shade, trips = map_areas(at)
+
+    # AC-20: the map totals 502,568 drop-offs, zone 75 is darkest, Corona 1,870.
+    assert len(zones) == 260
+    assert sum(trips.values()) == 502_568
+    assert zones[shade.index(max(shade))] == 75
+    assert shade.count(max(shade)) == 1
+    assert trips[75] == 30_067
+    assert trips[56] == 1_870  # Corona, zones 56 and 57 together
+    assert not set(zones) & {57, 104, 105, 264, 265}
+    assert has_headline(at, "East Harlem South has the most drop-offs", "30,067")
+
+    # Reconciliation: every area equals an independent drop-off count.
+    assert trips == area_counts(engine, "dropoff_zone_id")
+
+    # AC-20: no other figure on screen 2 changes.
+    assert everything_but_the_map(at) == before
