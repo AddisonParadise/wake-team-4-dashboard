@@ -274,7 +274,33 @@ def trips_by_zone(
     260 rows, most trips first, columns: zone_id (the area's `locationid`),
     zone_name, borough, trips.
     """
-    raise NotImplementedError("Issue #11")
+    if map_shows not in MAP_SHOWS:
+        raise ValueError(f"Unknown map choice: {map_shows!r}")
+    column = "pickup_zone_id" if map_shows == "Pickups" else "dropoff_zone_id"
+    joins, where = trip_filter(trip_type)
+    sql = f"""
+        WITH counts AS (
+            SELECT t.{column} AS zone_id, COUNT(*) AS trips
+            FROM trip t {joins}
+            WHERE {where}
+            GROUP BY 1
+        ),
+        areas AS (   -- every known zone, so an area with no trips shows 0
+            SELECT CASE WHEN z.zone_id = 57 THEN 56
+                        WHEN z.zone_id IN (104, 105) THEN 103
+                        ELSE z.zone_id END AS zone_id,
+                   CAST(SUM(COALESCE(c.trips, 0)) AS bigint) AS trips
+            FROM zone z
+            LEFT JOIN counts c ON c.zone_id = z.zone_id
+            WHERE z.zone_id NOT IN (264, 265)
+            GROUP BY 1
+        )
+        SELECT a.zone_id, z.zone_name, z.borough, a.trips
+        FROM areas a
+        JOIN zone z ON z.zone_id = a.zone_id
+        ORDER BY a.trips DESC, a.zone_id
+    """
+    return read_sql(engine, sql, {"start": start, "end": end, "trip_type": trip_type})
 
 
 # The whole data range: metric 7 and 8 ignore the period filter (spec AC-12).
