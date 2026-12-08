@@ -53,14 +53,14 @@ MERGED_AREAS = {56: "Corona (zones 56 and 57)",
 
 
 def where() -> None:
-    # The default filters. Issues #20 to #23 turn these into controls.
+    # The default filters. Issues #20 and #21 turn these into controls.
     start, end = metrics.DEFAULT_START, metrics.DEFAULT_END
-    trip_type, map_shows = "All trips", "Pickups"
+    trip_type = "All trips"
     filters = (start, end, trip_type)
     about = f"{period_words(start, end)} | {trip_type}"
 
     where_summary(filters)
-    where_map(filters, map_shows, about)
+    where_map(filters, about)
     where_top_zones(filters, about)
     where_by_band(filters, about)
     where_routes(filters, trip_type, about)
@@ -93,17 +93,26 @@ def where_summary(filters: tuple) -> None:
     ])
 
 
-def where_map(filters: tuple, map_shows: str, about: str) -> None:
-    """Question 13: trips by zone, on a map."""
+def where_map(filters: tuple, about: str) -> None:
+    """Question 13: trips by zone, on a map.
+
+    The Map shows switch changes the map only (spec AC-20). design.md draws it
+    under the headline, but the headline names the choice, so its spot is held
+    first and filled once the choice is known.
+    """
+    headline_spot = st.container()
+    map_shows = st.radio("Map shows", ["Pickups", "Drop-offs"], horizontal=True)
     areas = load("trips_by_zone", *filters, map_shows)
     if areas["trips"].sum() == 0:  # the map lists every area, even at 0 trips
         return charts.nothing_to_show("the zone map with these filters")
     areas = areas.assign(name=areas["zone_id"].map(MERGED_AREAS).fillna(areas["zone_name"]))
     top = areas.iloc[0]
-    charts.headline(
-        f"{top['name']} has the most {map_shows.lower()}, at {charts.fmt(top['trips'], 'count')}",
-        f"Trips by taxi zone | {about} | darker = more trips, each step ten times the last",
-    )
+    with headline_spot:
+        charts.headline(
+            f"{top['name']} has the most {map_shows.lower()}, "
+            f"at {charts.fmt(top['trips'], 'count')}",
+            f"Trips by taxi zone | {about} | darker = more trips, each step ten times the last",
+        )
     charts.show(charts.zone_map(areas, zone_outlines(), "zone_id", "name", "trips"))
 
 
