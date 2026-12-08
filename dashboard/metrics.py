@@ -62,6 +62,13 @@ TRIP_TYPE_CASE = """
 """
 
 
+# All 168 day-and-hour slots, for LEFT JOINs that must keep slots with no trips.
+ALL_SLOTS = """
+    SELECT dow, hour
+    FROM generate_series(1, 7) AS dow CROSS JOIN generate_series(0, 23) AS hour
+"""
+
+
 def trip_filter(trip_type: str) -> tuple[str, str]:
     """The joins and WHERE clause for valid trips of one trip type.
 
@@ -106,10 +113,7 @@ def avg_trips_per_slot(
                                  INTERVAL '1 day') AS d
             GROUP BY 1
         ),
-        slots AS (        -- all 168 slots, so a slot with no trips shows 0
-            SELECT dow, hour
-            FROM generate_series(1, 7) AS dow CROSS JOIN generate_series(0, 23) AS hour
-        ),
+        slots AS ({ALL_SLOTS}),  -- so a slot with no trips shows 0
         counts AS (
             SELECT EXTRACT(ISODOW FROM t.pickup_at)::int AS dow,
                    EXTRACT(HOUR FROM t.pickup_at)::int AS hour,
@@ -171,10 +175,7 @@ def avg_speed_per_slot(
     """
     joins, where = trip_filter(trip_type)
     sql = f"""
-        WITH slots AS (   -- all 168 slots, so a slot with no trips shows blank
-            SELECT dow, hour
-            FROM generate_series(1, 7) AS dow CROSS JOIN generate_series(0, 23) AS hour
-        ),
+        WITH slots AS ({ALL_SLOTS}),  -- so a slot with no trips shows blank
         totals AS (       -- speed trips only: valid trips that moved
             SELECT EXTRACT(ISODOW FROM t.pickup_at)::int AS dow,
                    EXTRACT(HOUR FROM t.pickup_at)::int AS hour,
