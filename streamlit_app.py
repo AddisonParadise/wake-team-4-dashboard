@@ -45,6 +45,11 @@ def period_words(start, end) -> str:
     return " - ".join(f"{day.day} {day:%b %Y}" for day in days)
 
 
+def change(value, compared_with) -> float | None:
+    """A tile's change against its comparison; none when there is nothing to compare."""
+    return None if pd.isna(compared_with) else value - compared_with
+
+
 # ---- Screen 1: When ---------------------------------------------------------
 
 
@@ -83,13 +88,11 @@ def when_summary(tiles: pd.DataFrame, top: pd.Series, low: pd.Series) -> None:
     versus = {"Busiest slot": "vs avg slot", "Quietest slot": "vs avg slot",
               "Weekday peak": "vs weekend", "Slowest slot": "vs avg speed"}
 
-    def change(tile):
-        return None if pd.isna(tile.compared_with) else tile.value - tile.compared_with
-
     charts.kpi_row([
         {"label": f"{tile.tile}: {tile.name}", "value": tile.value, "kind": "decimal",
          "unit": " mph" if tile.tile == "Slowest slot" else "",
-         "delta": change(tile), "versus": versus[tile.tile], "neutral": True}
+         "delta": change(tile.value, tile.compared_with), "versus": versus[tile.tile],
+         "neutral": True}
         for tile in tiles.itertuples(index=False)
     ])
 
@@ -126,10 +129,14 @@ def when_lists(busiest: pd.DataFrame, quietest: pd.DataFrame, about: str) -> Non
 def when_curves(filters: tuple, about: str) -> None:
     """Question 3: trips by hour, on a weekday and on a weekend day."""
     curves = with_hours(load("weekday_weekend_curve", *filters))
-    # A short period may hold only weekdays or only weekend days, so one peak.
-    peaks = [f"{peak.day_type}s peak at {peak.clock} ({charts.fmt(peak.avg_trips, 'decimal')} trips)"
+    peaks = [(peak.day_type, peak.clock, charts.fmt(peak.avg_trips, "decimal"))
              for peak in curves[curves["is_peak"]].itertuples()]
-    charts.headline("; ".join(peaks),
+    # A short period may hold only weekdays or only weekend days, so one peak.
+    (day_type, hour, trips), *others = peaks
+    words = f"{day_type}s peak at {hour} ({trips} trips)"
+    for day_type, hour, trips in others:
+        words += f"; {day_type.lower()}s at {hour} ({trips})"
+    charts.headline(words,
                     f"Average trips per hour on a weekday and on a weekend day | {about}")
     charts.show(charts.compare_lines(curves, "clock", "avg_trips", "day_type", "Weekday",
                                      kind="decimal", mark_peaks=("Weekday", "Weekend")))
@@ -188,14 +195,9 @@ def where_summary(filters: tuple) -> None:
     share = charts.fmt(top["trips"] / pickups["trips"].sum(), "percent")
     charts.takeaway(f"{top['name']} starts {share} of trips, so it is the first place "
                     "for drivers to wait.")
-
-    def change(tile):
-        before = tile.trips_year_earlier
-        return None if pd.isna(before) else tile.trips - before
-
     charts.kpi_row([
         {"label": f"{tile.tile}: {tile.name}", "value": tile.trips, "kind": "count",
-         "delta": change(tile), "versus": "vs a year earlier"}
+         "delta": change(tile.trips, tile.trips_year_earlier), "versus": "vs a year earlier"}
         for tile in tiles.itertuples(index=False)
     ])
 
@@ -321,17 +323,15 @@ def money_summary(filters: tuple, by_type: pd.DataFrame) -> None:
     charts.takeaway(f"{best['name']} trips pay best for the time, at "
                     f"{charts.fmt(best['value'], 'cents')} per trip hour, {contrast}")
 
-    def change(tile):
-        return None if pd.isna(tile["compared_with"]) else tile["value"] - tile["compared_with"]
-
     charts.kpi_row([
         {"label": "Total revenue", "value": total["value"], "kind": "money",
-         "delta": change(total), "versus": "vs a year earlier"},
+         "delta": change(total["value"], total["compared_with"]), "versus": "vs a year earlier"},
         {"label": f"Best per trip hour: {best['name']}", "value": best["value"],
-         "kind": "cents", "delta": change(best), "versus": "vs all trips"},
+         "kind": "cents", "delta": change(best["value"], best["compared_with"]),
+         "versus": "vs all trips"},
         {"label": f"Largest share: {largest['name']}", "value": largest["value"],
-         "kind": "percent", "delta": change(largest), "delta_kind": "points",
-         "versus": "vs a year earlier", "neutral": True},
+         "kind": "percent", "delta": change(largest["value"], largest["compared_with"]),
+         "delta_kind": "points", "versus": "vs a year earlier", "neutral": True},
     ])
 
 
