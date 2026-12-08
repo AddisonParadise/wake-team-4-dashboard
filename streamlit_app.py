@@ -56,14 +56,13 @@ def where() -> None:
     # The default filters. Issues #20 to #23 turn these into controls.
     start, end = metrics.DEFAULT_START, metrics.DEFAULT_END
     trip_type, map_shows = "All trips", "Pickups"
-    day_type, time_band = "Weekday", "4-8pm"
     filters = (start, end, trip_type)
     about = f"{period_words(start, end)} | {trip_type}"
 
     where_summary(filters)
     where_map(filters, map_shows, about)
     where_top_zones(filters, about)
-    where_by_band(filters, day_type, time_band, about)
+    where_by_band(filters, about)
     where_routes(filters, trip_type, about)
 
 
@@ -129,17 +128,31 @@ def where_top_zones(filters: tuple, about: str) -> None:
             charts.show(charts.ranked_bar(rows, "label", "trips", kind="count"))
 
 
-def where_by_band(filters: tuple, day_type: str, time_band: str, about: str) -> None:
-    """Question 5: where to wait, by day type and time band."""
+def where_by_band(filters: tuple, about: str) -> None:
+    """Question 5: where to wait, by day type and time band.
+
+    The Day type and Time band dropdowns change this table only (spec AC-9).
+    design.md draws them under the headline, but the headline names the
+    choice, so its spot is held first and filled once the choice is known.
+    """
+    headline_spot = st.container()
+    day_types, time_bands = list(metrics.DAY_TYPE_DOWS), list(metrics.TIME_BAND_HOURS)
+    day_column, band_column, _ = st.columns([1, 1, 2])
+    day_type = day_column.selectbox("Day type", day_types,
+                                    index=day_types.index("Weekday"))
+    time_band = band_column.selectbox("Time band", time_bands,
+                                      index=time_bands.index("4-8pm"))
+
     zones = load("top_pickup_zones_by_band", *filters, day_type, time_band)
     if zones.empty:
         return charts.nothing_to_show("where to wait with these filters")
     top = zones.iloc[0]
-    charts.headline(
-        f"{day_type}s {time_band}, wait in {top['zone_name']} "
-        f"({charts.fmt(top['avg_trips'], 'decimal')} trips a day)",
-        f"Average trips per day, top 10 pickup zones | {about} | {day_type}s {time_band}",
-    )
+    with headline_spot:
+        charts.headline(
+            f"{day_type}s {time_band}, wait in {top['zone_name']} "
+            f"({charts.fmt(top['avg_trips'], 'decimal')} trips a day)",
+            f"Average trips per day, top 10 pickup zones | {about} | {day_type}s {time_band}",
+        )
     rows = pd.DataFrame({
         "Zone": zone_labels(zones),
         "Borough": zones["borough"],
