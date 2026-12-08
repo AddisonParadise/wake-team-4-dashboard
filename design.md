@@ -144,8 +144,8 @@ changes with the filters.
 |                      |                                                                                    |
 |                      |    [Question 5: table]                                                             |
 |                      | ---------------------------------------------------------------------------------- |
-|                      | ## The top route carries 21,312 trips, 4.2% of the total                           |
-|                      | Trips and share of trips with both zones known, top 10 routes                      |
+|                      | ## The top route carries 21,312 trips, 4.2% of all trips with both zones known     |
+|                      | Trips and share of [trip type] trips with both zones known, top 10 routes          |
 |                      |                                                                                    |
 |                      | From                  To                     Trips    Share                        |
 |                      |  East Harlem North     East Harlem South     21,312     4.2%                       |
@@ -154,6 +154,11 @@ changes with the filters.
 |                      |    [Question 6: table]                                                             |
 +----------------------+------------------------------------------------------------------------------------+
 ```
+
+Route share base: the share is out of trips of the chosen Trip type with
+both zones known, so the headline and caption name it: "all trips" for
+All trips, "Airport trips" when Airport is chosen, and so on. (Dane's
+review of #32.)
 
 #### Screen 3. Seasons and holidays
 
