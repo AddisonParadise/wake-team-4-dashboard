@@ -77,6 +77,7 @@ def kpi_row(tiles: list[dict]) -> None:
     neither good nor bad (red is kept for a loss or a miss).
     "delta_kind": "points" writes a change in a share as percentage points
     (0.04 -> "+4.0 pts"), since 45.1% to 49.1% is not a 4.0% rise.
+    "unit" is written after the value (" mph").
     """
     for column, tile in zip(st.columns(len(tiles)), tiles):
         delta = None
@@ -90,7 +91,7 @@ def kpi_row(tiles: list[dict]) -> None:
             if tile.get("versus"):
                 delta += f" {tile['versus']}"
         column.metric(
-            tile["label"], fmt(tile["value"], tile["kind"]), delta,
+            tile["label"], fmt(tile["value"], tile["kind"]) + tile.get("unit", ""), delta,
             delta_color="off" if tile.get("neutral") else "normal",
         )
 

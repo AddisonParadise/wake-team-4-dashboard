@@ -45,6 +45,113 @@ def period_words(start, end) -> str:
     return " - ".join(f"{day.day} {day:%b %Y}" for day in days)
 
 
+# ---- Screen 1: When ---------------------------------------------------------
+
+
+def when() -> None:
+    # The default filters. Issues #20 to #23 turn these into controls.
+    start, end = metrics.DEFAULT_START, metrics.DEFAULT_END
+    trip_type = "All trips"
+    filters = (start, end, trip_type)
+    about = f"{period_words(start, end)} | {trip_type}"
+
+    tiles = load("when_tiles", *filters)
+    if tiles.empty:
+        return charts.nothing_to_show("these filters")
+    ranked = with_hours(load("busiest_quietest_slots", *filters))
+    busiest, quietest = (ranked[ranked["list"] == name] for name in ("Busiest", "Quietest"))
+
+    when_summary(tiles, busiest.iloc[0], quietest.iloc[0])
+    when_demand(filters, about)
+    when_lists(busiest, quietest, about)
+    when_curves(filters, about)
+    when_speed(filters, about)
+
+
+def with_hours(rows: pd.DataFrame) -> pd.DataFrame:
+    """The rows with each hour also written as the reader says it ("5pm")."""
+    return rows.assign(clock=rows["hour"].map(metrics.clock))
+
+
+def when_summary(tiles: pd.DataFrame, top: pd.Series, low: pd.Series) -> None:
+    """The opening sentence and the four tiles."""
+    charts.takeaway(
+        f"Demand peaks {top['day']} at {top['clock']}, at "
+        f"{charts.fmt(top['avg_trips'], 'decimal')} trips per hour; the quietest slot is "
+        f"{low['day']} at {low['clock']}, at {charts.fmt(low['avg_trips'], 'decimal')}."
+    )
+    versus = {"Busiest slot": "vs avg slot", "Quietest slot": "vs avg slot",
+              "Weekday peak": "vs weekend", "Slowest slot": "vs avg speed"}
+
+    def change(tile):
+        return None if pd.isna(tile.compared_with) else tile.value - tile.compared_with
+
+    charts.kpi_row([
+        {"label": f"{tile.tile}: {tile.name}", "value": tile.value, "kind": "decimal",
+         "unit": " mph" if tile.tile == "Slowest slot" else "",
+         "delta": change(tile), "versus": versus[tile.tile], "neutral": True}
+        for tile in tiles.itertuples(index=False)
+    ])
+
+
+def when_demand(filters: tuple, about: str) -> None:
+    """Question 1: average trips in every day-and-hour slot."""
+    slots = with_hours(load("avg_trips_per_slot", *filters))
+    top = slots.loc[slots["avg_trips"].idxmax()]
+    charts.headline(
+        f"{top['day']} {top['clock']} is the busiest hour, at "
+        f"{charts.fmt(top['avg_trips'], 'decimal')} trips",
+        f"Average trips started per hour | {about} | darker = more trips",
+    )
+    charts.show(charts.heat_map(slots, "clock", "day", "avg_trips"))
+
+
+def when_lists(busiest: pd.DataFrame, quietest: pd.DataFrame, about: str) -> None:
+    """Question 2: the 10 busiest and 10 quietest slots, side by side."""
+    top, low = busiest.iloc[0], quietest.iloc[0]
+    charts.headline(
+        f"Add drivers {top['day']} {top['clock']} ({charts.fmt(top['avg_trips'], 'decimal')}); "
+        f"cut first {low['day']} {low['clock']} ({charts.fmt(low['avg_trips'], 'decimal')})",
+        f"Average trips per hour, 10 busiest and 10 quietest slots | {about}",
+    )
+    for column, title, slots in zip(
+        st.columns(2), ("Busiest slots", "Quietest slots"), (busiest, quietest),
+    ):
+        with column:
+            rows = pd.DataFrame({title: slots["day"] + " " + slots["clock"],
+                                 "Trips per hour": slots["avg_trips"]})
+            table(rows, {"Trips per hour": NUMBER(format="%.1f")})
+
+
+def when_curves(filters: tuple, about: str) -> None:
+    """Question 3: trips by hour, on a weekday and on a weekend day."""
+    curves = with_hours(load("weekday_weekend_curve", *filters))
+    # A short period may hold only weekdays or only weekend days, so one peak.
+    peaks = [f"{peak.day_type}s peak at {peak.clock} ({charts.fmt(peak.avg_trips, 'decimal')} trips)"
+             for peak in curves[curves["is_peak"]].itertuples()]
+    charts.headline("; ".join(peaks),
+                    f"Average trips per hour on a weekday and on a weekend day | {about}")
+    charts.show(charts.compare_lines(curves, "clock", "avg_trips", "day_type", "Weekday",
+                                     kind="decimal", mark_peaks=("Weekday", "Weekend")))
+
+
+def when_speed(filters: tuple, about: str) -> None:
+    """Question 14: average speed in every day-and-hour slot."""
+    slots = with_hours(load("avg_speed_per_slot", *filters))
+    if slots["speed_mph"].isna().all():
+        return charts.nothing_to_show("trip speed with these filters")
+    slowest = slots.loc[slots["speed_mph"].idxmin()]
+    charts.headline(
+        f"Traffic is slowest {slowest['day']} at {slowest['clock']}, at "
+        f"{charts.fmt(slowest['speed_mph'], 'decimal')} miles per hour",
+        f"Average trip speed (miles / hours) | {about} | darker = slower; "
+        "blank = no trips in that slot",
+    )
+    # Gray, so it cannot be mistaken for the demand map (design.md).
+    charts.show(charts.heat_map(slots, "clock", "day", "speed_mph",
+                                shade="#4A525B", dark_is_low=True))
+
+
 # ---- Screen 2: Where --------------------------------------------------------
 
 # Areas the city's map file draws as one (spec.md, metric 13).
@@ -286,6 +393,6 @@ def money_by_band(filters: tuple, about: str) -> None:
 # ---- The sidebar ------------------------------------------------------------
 
 # Every screen built so far, in design.md's order: When, Where, Seasons, Money.
-SCREENS = {"Where": where, "Money": money}
+SCREENS = {"When": when, "Where": where, "Money": money}
 
 SCREENS[st.sidebar.radio("Screens", list(SCREENS))]()
