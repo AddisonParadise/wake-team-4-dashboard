@@ -250,3 +250,19 @@ def test_ac15_2024_range_on_screen4(engine):
     period = {"start": YEAR_2024[0], "end": YEAR_2024[1]}
     for trip_type, extra in TRIP_TYPE_RULES.items():
         assert on_screen[trip_type] == count_trips(engine, f"TRUE {extra}", period), trip_type
+
+
+def test_date_range_changes_only_its_own_screen():
+    """spec.md: "Changing a filter changes only the screen it sits on." A range
+    picked on one screen leaves the other screens on the default 12 months.
+    Added after Dane Stewart's review of #48, with Addison Paradise's approval."""
+    default = (date(2025, 10, 1), date(2026, 9, 30))
+    at = open_screen("When")
+    date_picker(at).set_value(YEAR_2024).run()
+    assert tuple(date_picker(at).value) == YEAR_2024
+
+    for screen in ("Where", "Money"):
+        go_to(at, screen)
+        assert tuple(date_picker(at).value) == default, f"{screen} took When's range"
+        assert any("1 Oct 2025 - 30 Sep 2026" in c.value for c in at.caption), screen
+        assert not any("1 Jan 2024" in c.value for c in at.caption), screen

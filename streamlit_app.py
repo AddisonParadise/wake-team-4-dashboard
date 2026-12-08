@@ -54,8 +54,11 @@ def as_day(value) -> date:
     return pd.Timestamp(value).date()
 
 
-def date_range() -> tuple[date, date]:
-    """The sidebar's Date range picker (screens 1, 2 and 4), limited to the data.
+def date_range(screen: str) -> tuple[date, date]:
+    """The sidebar's Date range picker on one screen (1, 2 or 4), limited to the data.
+
+    Each screen keeps its own picker (its own key), because spec.md says changing
+    a filter changes only the screen it sits on.
 
     spec.md: the range cannot go outside 1 Jan 2023 - 30 Sep 2026 (AC-3) and opens
     on the latest 12 months. The limits only widen if the default itself lies
@@ -67,6 +70,7 @@ def date_range() -> tuple[date, date]:
         "Date range", value=default,
         min_value=min(as_day(metrics.DATA_START), default[0]),
         max_value=max(as_day(metrics.DATA_END), default[1]),
+        key=f"date_range_{screen}",
     )
     if len(picked) < 2:
         st.info("Pick an end date for the range.")
@@ -83,7 +87,7 @@ def change(value, compared_with) -> float | None:
 
 
 def when() -> None:
-    start, end = date_range()
+    start, end = date_range("when")
     trip_type = "All trips"  # Issue #21 turns this into a control.
     filters = (start, end, trip_type)
     about = f"{period_words(start, end)} | {trip_type}"
@@ -198,7 +202,7 @@ MERGED_AREAS = {56: "Corona (zones 56 and 57)",
 
 
 def where() -> None:
-    start, end = date_range()
+    start, end = date_range("where")
     trip_type = "All trips"  # Issue #21 turns this into a control.
     filters = (start, end, trip_type)
     about = f"{period_words(start, end)} | {trip_type}"
@@ -410,7 +414,7 @@ def house(column: pd.Series, kind: str) -> pd.Series:
 
 
 def money() -> None:
-    filters = date_range()
+    filters = date_range("money")
     by_type = load("revenue_by_trip_type", *filters)
     if by_type.empty:
         return charts.nothing_to_show("this date range")
