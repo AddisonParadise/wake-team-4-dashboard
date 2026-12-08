@@ -19,6 +19,7 @@ from dashboard.metrics import (
     avg_trips_per_day_by_month,
     avg_trips_per_slot,
     busiest_quietest_slots,
+    holiday_effect,
     money_tiles,
     revenue_by_trip_type,
     revenue_per_trip_and_hour,
@@ -299,6 +300,66 @@ def test_ac11_45_months_jan_2025_1498(engine):
     assert len(df) == 45
     jan_2025 = df[(df["year"] == 2025) & (df["month"] == 1)].iloc[0]
     assert round(float(jan_2025["avg_trips_per_day"])) == 1_498
+
+
+# --- Issue #13: metric 8, holiday effect ---------------------------------------
+
+def nth_weekday(year: int, month: int, weekday: int, n: int) -> date:
+    """The nth given weekday (0 = Monday) of a month; n = -1 for the last one."""
+    days = [d for d in calendar.Calendar().itermonthdates(year, month)
+            if d.month == month and d.weekday() == weekday]
+    return days[n]
+
+
+def holidays_in_data() -> list[tuple[str, date]]:
+    """The six spec holidays on their actual dates, Jan 2023 to Sep 2026, by date."""
+    out = []
+    for y in range(2023, 2027):
+        out += [("New Year's Day", date(y, 1, 1)),
+                ("Memorial Day", nth_weekday(y, 5, 0, -1)),
+                ("Independence Day", date(y, 7, 4)),
+                ("Labor Day", nth_weekday(y, 9, 0, 0)),
+                ("Thanksgiving", nth_weekday(y, 11, 3, 3)),
+                ("Christmas", date(y, 12, 25))]
+    return sorted((h for h in out if h[1] <= date(2026, 9, 30)), key=lambda h: h[1])
+
+
+def test_metric8_reconciles(engine):
+    df = holiday_effect(engine)
+    expected = holidays_in_data()
+    assert len(df) == len(expected) == 22
+    assert [(h, pd.Timestamp(d).date()) for h, d in zip(df["holiday"], df["holiday_date"])] \
+        == expected
+
+    # Valid trips per calendar date, straight from the trip table; the
+    # same-weekday comparison is built in Python from the calendar.
+    sql = f"SELECT CAST(pickup_at AS date), COUNT(*) FROM trip WHERE {VALID} GROUP BY 1"
+    with engine.connect() as conn:
+        rows = conn.execute(text(sql), {"start": date(2023, 1, 1),
+                                        "end": date(2026, 9, 30)}).all()
+    per_day = {d: int(n) for d, n in rows}
+
+    for row, (_, hday) in zip(df.itertuples(), expected):
+        others = [d for d in calendar.Calendar().itermonthdates(hday.year, hday.month)
+                  if d.month == hday.month and d.weekday() == hday.weekday() and d != hday]
+        avg = sum(per_day.get(d, 0) for d in others) / len(others)
+        trips = per_day.get(hday, 0)
+        assert row.weekday == calendar.day_name[hday.weekday()]
+        assert int(row.trips) == trips
+        assert abs(float(row.comparison_avg) - avg) < 1e-9
+        assert abs(float(row.pct_diff) - (trips - avg) / avg * 100) < 1e-9
+
+
+def test_ac13_july4_and_christmas_2025(engine):
+    df = holiday_effect(engine)
+    df["holiday_date"] = pd.to_datetime(df["holiday_date"]).dt.date
+    by_date = df.set_index("holiday_date")
+    july4 = by_date.loc[date(2025, 7, 4)]
+    xmas = by_date.loc[date(2025, 12, 25)]
+    assert (july4["holiday"], july4["weekday"]) == ("Independence Day", "Friday")
+    assert (xmas["holiday"], xmas["weekday"]) == ("Christmas", "Thursday")
+    assert round(float(july4["pct_diff"]), 1) == -39.7
+    assert round(float(xmas["pct_diff"]), 1) == -61.6
 
 
 # --- Issue #6: metric 3, weekday vs weekend hourly curve ----------------------
