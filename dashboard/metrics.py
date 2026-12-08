@@ -253,6 +253,24 @@ def weekday_weekend_curve(
     return df
 
 
+def when_tiles(
+    engine: sqlalchemy.Engine,
+    start=DEFAULT_START,
+    end=DEFAULT_END,
+    trip_type: str = "All trips",
+) -> pd.DataFrame:
+    """Screen 1's tiles: the busiest, quietest and slowest slots, and the weekday peak.
+
+    4 rows, columns: tile ("Busiest slot", "Quietest slot", "Weekday peak",
+    "Slowest slot", in that order), name ("Thu 5pm", or just "5pm" for the
+    weekday peak), value (average trips per hour; miles per hour for the
+    slowest slot), compared_with. The busiest and quietest slots compare with
+    the plain average of the period's slots; the weekday peak with the weekend
+    peak (metric 3). Values are unrounded. No rows when the period has no trips.
+    """
+    raise NotImplementedError("Issue #16")
+
+
 # --- Screen 2: where (Issue #8) ------------------------------------------------
 
 

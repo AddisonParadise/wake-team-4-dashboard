@@ -10,6 +10,7 @@ import base64
 import json
 import tomllib
 from datetime import date
+from functools import cache
 from pathlib import Path
 
 import numpy as np
@@ -18,8 +19,18 @@ import pytest
 from sqlalchemy import text
 from streamlit.testing.v1 import AppTest
 
-from dashboard.metrics import where_tiles
-from test_metrics import END, START, VALID, area_counts, route_counts, zone_counts
+from dashboard.metrics import when_tiles, where_tiles
+from test_metrics import (
+    END,
+    START,
+    VALID,
+    area_counts,
+    independent_day_type_hours,
+    independent_slots,
+    independent_speeds,
+    route_counts,
+    zone_counts,
+)
 
 APP = Path(__file__).resolve().parent.parent / "streamlit_app.py"
 YEAR_EARLIER = {"start": date(2024, 10, 1), "end": date(2025, 9, 30)}
@@ -412,3 +423,192 @@ def test_screen4_ac17(screen4):
     best = airport.loc[airport["Revenue per trip hour"].map(number).idxmax()]
     assert best["Time band"] == "6-10am"
     assert shown(best["Revenue per trip hour"], "cents") == "$134.20"
+
+
+# ============ Issue #16: screen 1, When ============
+
+DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+CLOCK = [f"{hour % 12 or 12}{'am' if hour < 12 else 'pm'}" for hour in range(24)]  # 12am ... 11pm
+
+
+@cache
+def screen1():
+    """Screen 1 at its defaults. Opened inside each test, so a missing screen fails it."""
+    at = open_screen("When")
+    assert not at.error, at.error[0].value
+    return at
+
+
+def heat_maps(at) -> list[dict]:
+    """The two heat maps in page order: demand (question 1), then speed (question 14)."""
+    maps = traces(at, "heatmap")
+    assert len(maps) == 2, "expected a demand heat map and a speed heat map"
+    return maps
+
+
+def grid(trace: dict) -> dict[tuple[int, int], float]:
+    """A heat map as {(day, hour): value}: day 1 = Monday, hour 0-23, read from its labels."""
+    assert [str(y)[:3] for y in trace["y"]] == [day[:3] for day in DAYS]  # Monday at the top
+    assert list(trace["x"]) == CLOCK  # 12am at the left
+    z = trace["z"]
+    values = numbers(z) if isinstance(z, dict) else [v for row in z for v in row]
+    slots = [(day, hour) for day in range(1, 8) for hour in range(24)]
+    assert len(values) == len(slots) == 168
+    return dict(zip(slots, values))
+
+
+def slot_name(slot: tuple[int, int]) -> str:
+    """(4, 17) as "Thursday 5pm"."""
+    return f"{DAYS[slot[0] - 1]} {CLOCK[slot[1]]}"
+
+
+def slot_averages(engine) -> dict[tuple[int, int], float]:
+    """Independent average trips per slot. Every slot has trips at the default filters."""
+    rows = independent_slots(engine)
+    found = {(int(r.dow), int(r.hour)): float(r.avg_trips) for r in rows.itertuples()}
+    assert len(found) == 168
+    return found
+
+
+def test_screen1_ac1(engine):
+    """Question 1: a heat map of all 168 slots; Thursday 5pm shows 132.9."""
+    at = screen1()
+    on_screen = grid(heat_maps(at)[0])
+    assert round(on_screen[4, 17], 1) == 132.9
+    assert has_headline(at, "Thursday 5pm", "132.9")
+    assert any("1 Oct 2025 - 30 Sep 2026 | All trips" in c.value for c in at.caption)
+
+    for slot, trips in slot_averages(engine).items():
+        assert on_screen[slot] == pytest.approx(trips), slot_name(slot)
+
+
+def test_screen1_ac4(engine):
+    """Question 2: ten busiest slots, led by Thursday 5pm (132.9), and ten quietest,
+    led by Tuesday 3am (2.7)."""
+    at = screen1()
+    busiest = table(at, ["Busiest slots", "Trips per hour"])
+    quietest = table(at, ["Quietest slots", "Trips per hour"])
+    assert has_headline(at, "Thursday 5pm (132.9)", "Tuesday 3am (2.7)")
+
+    averages = {slot_name(slot): trips for slot, trips in slot_averages(engine).items()}
+    ranked = sorted(averages.values())
+    for rows, column, first, best in (
+        (busiest, "Busiest slots", ("Thursday 5pm", 132.9), ranked[::-1][:10]),
+        (quietest, "Quietest slots", ("Tuesday 3am", 2.7), ranked[:10]),
+    ):
+        names = list(rows[column])
+        trips = [round(number(v), 1) for v in rows["Trips per hour"]]
+        assert len(names) == len(set(names)) == 10
+        assert (names[0], trips[0]) == first
+        assert trips == [round(v, 1) for v in best]
+        assert trips == [round(averages[name], 1) for name in names]
+
+
+def test_screen1_ac5(engine):
+    """Question 3: weekdays peak at 5pm (122.1) and weekends at 4pm (81.2)."""
+    at = screen1()
+    lines = {t["name"]: t for t in traces(at, "scatter")}
+    assert set(lines) == {"Weekday", "Weekend"}
+    independent = independent_day_type_hours(engine)
+    for name, peak in (("Weekday", ("5pm", 122.1)), ("Weekend", ("4pm", 81.2))):
+        assert list(lines[name]["x"]) == CLOCK
+        trips = numbers(lines[name]["y"])
+        assert (CLOCK[trips.index(max(trips))], round(max(trips), 1)) == peak
+        for hour in range(24):
+            assert trips[hour] == pytest.approx(independent[name, hour]), (name, CLOCK[hour])
+    assert has_headline(at, "5pm (122.1", "4pm (81.2")
+
+    # design.md labels both peaks on the chart itself.
+    figures = [json.loads(c.proto.spec) for c in at.get("plotly_chart")]
+    labels = " ".join(
+        str(note.get("text", "")) for f in figures if any(t["type"] == "scatter" for t in f["data"])
+        for note in f["layout"].get("annotations", []))
+    assert "122.1" in labels and "81.2" in labels
+
+
+def test_screen1_ac21(engine):
+    """Question 14: a speed map of all 168 slots, slowest Wednesday 4pm (9.6), fastest
+    Wednesday 4am (20.6), Thursday 5pm 9.8; in another color, and darker for slower."""
+    at = screen1()
+    demand, speed = heat_maps(at)
+    on_screen = grid(speed)
+    slowest, fastest = min(on_screen, key=on_screen.get), max(on_screen, key=on_screen.get)
+    assert (slot_name(slowest), round(on_screen[slowest], 1)) == ("Wednesday 4pm", 9.6)
+    assert (slot_name(fastest), round(on_screen[fastest], 1)) == ("Wednesday 4am", 20.6)
+    assert round(on_screen[4, 17], 1) == 9.8
+    assert has_headline(at, "Wednesday", "4pm", "9.6 miles per hour")
+    assert speed.get("reversescale") and not demand.get("reversescale")
+    assert speed["colorscale"] != demand["colorscale"]
+
+    independent = independent_speeds(engine)
+    assert len(independent) == 168
+    for slot, mph in independent.items():
+        assert on_screen[slot] == pytest.approx(mph), slot_name(slot)
+
+
+# --- The opening sentence and tiles design.md draws on screen 1 ------------------
+
+
+def expected_when_tiles(engine) -> dict[str, tuple]:
+    """Each tile's name, value and comparison, from independent counts.
+
+    The slowest slot's comparison is left out: spec.md does not yet allow an
+    all-day average speed.
+    """
+    slots, hours = slot_averages(engine), independent_day_type_hours(engine)
+    speeds = independent_speeds(engine)
+    average = sum(slots.values()) / len(slots)
+
+    def short(slot):
+        return f"{DAYS[slot[0] - 1][:3]} {CLOCK[slot[1]]}"
+
+    busiest, quietest = max(slots, key=slots.get), min(slots, key=slots.get)
+    slowest = min(speeds, key=speeds.get)
+    weekday = max(range(24), key=lambda h: hours["Weekday", h])
+    weekend_peak = max(hours["Weekend", h] for h in range(24))
+    return {
+        "Busiest slot": (short(busiest), slots[busiest], average),
+        "Quietest slot": (short(quietest), slots[quietest], average),
+        "Weekday peak": (CLOCK[weekday], hours["Weekday", weekday], weekend_peak),
+        "Slowest slot": (short(slowest), speeds[slowest], None),
+    }
+
+
+def test_when_tiles_reconcile(engine):
+    """Each tile's slot, number and comparison equal the independent counts."""
+    tiles = when_tiles(engine, START, END, "All trips").set_index("tile")
+    expected = expected_when_tiles(engine)
+    assert list(tiles.index) == list(expected)
+    for tile, (name, value, compared_with) in expected.items():
+        assert tiles.loc[tile, "name"] == name
+        assert float(tiles.loc[tile, "value"]) == pytest.approx(value)
+        if compared_with is not None:
+            assert float(tiles.loc[tile, "compared_with"]) == pytest.approx(compared_with)
+
+
+def test_screen1_opening_sentence_and_tiles(engine):
+    """The screen opens with the busiest and quietest slots, then four tiles."""
+    at = screen1()
+    opening = at.header[0].value
+    for words in ("Thursday", "5pm", "132.9", "Tuesday", "3am", "2.7"):
+        assert words in opening
+
+    versus = {"Busiest slot": "vs avg slot", "Quietest slot": "vs avg slot",
+              "Weekday peak": "vs weekend"}
+    expected = expected_when_tiles(engine)
+    assert len(at.metric) == 4
+    for tile, (label, (name, value, compared_with)) in zip(at.metric, expected.items()):
+        assert tile.label == f"{label}: {name}"
+        assert tile.value.startswith(f"{value:.1f}")
+        if compared_with is not None:
+            assert tile.delta == f"{value - compared_with:+.1f} {versus[label]}"
+
+
+def test_screen1_no_trips_shows_notes(monkeypatch):
+    """Before the data starts there are no trips: notes, and no error, number or chart."""
+    monkeypatch.setattr("dashboard.metrics.DEFAULT_START", date(2022, 1, 1))
+    monkeypatch.setattr("dashboard.metrics.DEFAULT_END", date(2022, 1, 31))
+    empty = open_screen("When")
+    assert not empty.error
+    assert empty.info and all("No data" in note.value for note in empty.info)
+    assert not empty.metric and not empty.dataframe and not empty.get("plotly_chart")
