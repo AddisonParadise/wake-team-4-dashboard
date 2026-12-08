@@ -551,3 +551,23 @@ def top_pickup_zones_by_band(
         "dows": list(DAY_TYPE_DOWS[day_type]),
         "hours": list(TIME_BAND_HOURS[time_band]),
     })
+
+
+# --- Screen 4: question 11 (Issue #15) ---------------------------------------
+
+
+def revenue_per_trip_hour_by_band(
+    engine: sqlalchemy.Engine,
+    start=DEFAULT_START,
+    end=DEFAULT_END,
+) -> pd.DataFrame:
+    """Metric 11: revenue per trip hour for each trip type and time band.
+
+    Same trips as metric 9, split by time band of the pickup hour
+    (TIME_BAND_HOURS). Revenue per trip hour = total revenue / total trip
+    hours within each trip type and time band.
+
+    12 rows, ordered by revenue per trip hour, largest first. Columns:
+    trip_type, time_band, revenue_per_trip_hour (unrounded).
+    """
+    raise NotImplementedError("Issue #15")
