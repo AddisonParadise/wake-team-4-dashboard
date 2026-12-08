@@ -402,6 +402,61 @@ def trips_by_zone(
     return read_sql(engine, sql, {"start": start, "end": end, "trip_type": trip_type})
 
 
+def where_tiles(
+    engine: sqlalchemy.Engine,
+    start=DEFAULT_START,
+    end=DEFAULT_END,
+    trip_type: str = "All trips",
+) -> pd.DataFrame:
+    """Screen 2's tiles: the top pickup zone, drop-off zone and route, against a year earlier.
+
+    The top zones and route are those of top_zones and top_routes in the
+    period. trips_year_earlier counts the same zone (or route), by the same
+    rules, over the same dates one year earlier; it is empty (NaN) when any of
+    those dates fall before 1 Jan 2023, where the data starts.
+
+    3 rows, columns: tile ("Top pickup zone", "Top drop-off zone", "Top
+    route", in that order), name (the zone's name, or its zone numbers,
+    "74 to 75", for the route), trips, trips_year_earlier.
+    """
+    zones = top_zones(engine, start, end, trip_type)
+    pickup = zones[zones["end"] == "Pickup"].head(1)
+    dropoff = zones[zones["end"] == "Drop-off"].head(1)
+    route = top_routes(engine, start, end, trip_type).head(1)
+    columns = ["tile", "name", "trips", "trips_year_earlier"]
+    if pickup.empty or dropoff.empty or route.empty:
+        return pd.DataFrame(columns=columns)  # no trips in the period
+    pickup, dropoff, route = pickup.iloc[0], dropoff.iloc[0], route.iloc[0]
+
+    before_start, before_end = (
+        (pd.Timestamp(day) - pd.DateOffset(years=1)).date() for day in (start, end)
+    )
+    before = [float("nan")] * 3
+    if before_start >= pd.Timestamp(DATA_START).date():
+        joins, where = trip_filter(trip_type)
+        sql = f"""
+            SELECT COUNT(*) FILTER (WHERE t.pickup_zone_id = :pickup) AS pickup,
+                   COUNT(*) FILTER (WHERE t.dropoff_zone_id = :dropoff) AS dropoff,
+                   COUNT(*) FILTER (WHERE t.pickup_zone_id = :route_from
+                                      AND t.dropoff_zone_id = :route_to) AS route
+            FROM trip t {joins}
+            WHERE {where}
+        """
+        before = read_sql(engine, sql, {
+            "start": before_start, "end": before_end, "trip_type": trip_type,
+            "pickup": int(pickup["zone_id"]), "dropoff": int(dropoff["zone_id"]),
+            "route_from": int(route["pickup_zone_id"]),
+            "route_to": int(route["dropoff_zone_id"]),
+        }).iloc[0].tolist()
+
+    route_name = f"{route['pickup_zone_id']} to {route['dropoff_zone_id']}"
+    return pd.DataFrame([
+        ("Top pickup zone", pickup["zone_name"], pickup["trips"], before[0]),
+        ("Top drop-off zone", dropoff["zone_name"], dropoff["trips"], before[1]),
+        ("Top route", route_name, route["trips"], before[2]),
+    ], columns=columns)
+
+
 # The whole data range: metric 7 and 8 ignore the period filter (spec AC-12).
 DATA_START = "2023-01-01"
 DATA_END = "2026-09-30"
@@ -518,6 +573,57 @@ def revenue_per_trip_and_hour(
         ORDER BY revenue_per_trip_hour DESC
     """
     return read_sql(engine, sql, {"start": start, "end": end})
+
+
+def money_tiles(
+    engine: sqlalchemy.Engine,
+    start=DEFAULT_START,
+    end=DEFAULT_END,
+) -> pd.DataFrame:
+    """Screen 4's tiles, each with the figure it is compared with.
+
+    Same trips as metric 9. Total revenue against the same dates a year
+    earlier; the best revenue per trip hour (metric 10) against all trips
+    together (total revenue / total trip hours); the largest share of revenue
+    (metric 9) against that type's share a year earlier. A year-earlier
+    comparison is NaN when those dates start before 1 Jan 2023, where the
+    data starts.
+
+    3 rows, columns: tile ("Total revenue", "Best per trip hour", "Largest
+    share", in that order), name (the trip type, or "" for the total), value,
+    compared_with. Empty when the period has no trips.
+    """
+    sql = f"""
+        WITH typed AS ({TYPED_TRIPS})
+        SELECT trip_type, SUM(revenue)::float AS revenue, SUM(hours)::float AS hours
+        FROM typed
+        GROUP BY trip_type
+    """
+    columns = ["tile", "name", "value", "compared_with"]
+    now = read_sql(engine, sql, {"start": start, "end": end}).set_index("trip_type")
+    if now.empty:
+        return pd.DataFrame(columns=columns)
+
+    before_start, before_end = (
+        (pd.Timestamp(day) - pd.DateOffset(years=1)).date() for day in (start, end)
+    )
+    if before_start >= pd.Timestamp(DATA_START).date():
+        before = read_sql(engine, sql, {"start": before_start, "end": before_end})
+        before = before.set_index("trip_type")["revenue"]
+    else:
+        before = pd.Series(dtype=float)  # no year before in the data
+
+    total = now["revenue"].sum()
+    per_hour = now["revenue"] / now["hours"]
+    best, largest = per_hour.idxmax(), now["revenue"].idxmax()
+    total_before = before.sum() if not before.empty else float("nan")
+    share_before = before.get(largest, float("nan")) / total_before
+
+    return pd.DataFrame([
+        ("Total revenue", "", total, total_before),
+        ("Best per trip hour", best, per_hour[best], total / now["hours"].sum()),
+        ("Largest share", largest, now.loc[largest, "revenue"] / total, share_before),
+    ], columns=columns)
 
 
 # --- Screen 2: question 5 (Issue #9) -----------------------------------------
