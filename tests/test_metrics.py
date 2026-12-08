@@ -102,20 +102,20 @@ def test_metric2_reconciles(engine):
 
 # --- Issue #29: metric 1 slot by slot, every trip type --------------------------
 
-# Trip-type rule from spec.md, written out independently of TRIP_TYPE_CASE in
+# Trip-type rule from spec.md, shared by every check below that needs it (Issue #29,
+# Issue #8 and later). Written out independently of TRIP_TYPE_CASE in
 # dashboard/metrics.py: one plain condition per type, boroughs looked up with
 # IN (subquery) rather than a join, and no CASE expression.
 AIRPORT = "(pickup_zone_id IN (1, 132, 138) OR dropoff_zone_id IN (1, 132, 138))"
-BOTH_MANHATTAN = """(
-    pickup_zone_id IN (SELECT zone_id FROM zone WHERE borough = 'Manhattan')
-    AND dropoff_zone_id IN (SELECT zone_id FROM zone WHERE borough = 'Manhattan')
-)"""
-TYPE_RULE = {
-    "Airport": AIRPORT,
-    "Within Manhattan": f"NOT {AIRPORT} AND {BOTH_MANHATTAN}",
-    "Outer boroughs": f"NOT {AIRPORT} AND NOT {BOTH_MANHATTAN}",
+BOTH_KNOWN = "pickup_zone_id NOT IN (264, 265) AND dropoff_zone_id NOT IN (264, 265)"
+# Manhattan zones by ID, so the trip-type rule needs no join to the zone table.
+MANHATTAN = "(SELECT zone_id FROM zone WHERE borough = 'Manhattan')"
+BOTH_MANHATTAN = f"(pickup_zone_id IN {MANHATTAN} AND dropoff_zone_id IN {MANHATTAN})"
+TRIP_TYPE_RULES = {
+    "Airport": f"AND {BOTH_KNOWN} AND {AIRPORT}",
+    "Within Manhattan": f"AND {BOTH_KNOWN} AND NOT {AIRPORT} AND {BOTH_MANHATTAN}",
+    "Outer boroughs": f"AND {BOTH_KNOWN} AND NOT {AIRPORT} AND NOT {BOTH_MANHATTAN}",
 }
-BOTH_ZONES_KNOWN = "pickup_zone_id NOT IN (264, 265) AND dropoff_zone_id NOT IN (264, 265)"
 
 
 def independent_slots_by_type(engine, trip_type: str) -> pd.DataFrame:
@@ -128,7 +128,7 @@ def independent_slots_by_type(engine, trip_type: str) -> pd.DataFrame:
                            EXTRACT(HOUR FROM pickup_at)::int AS hour,
                            COUNT(*) AS trips
                     FROM trip
-                    WHERE {VALID} AND {BOTH_ZONES_KNOWN} AND {TYPE_RULE[trip_type]}
+                    WHERE {VALID} {TRIP_TYPE_RULES[trip_type]}
                     GROUP BY 1, 2"""
             ),
             conn,
@@ -209,18 +209,7 @@ def test_ac4_busiest_and_quietest_slots(engine):
 
 
 # --- Issue #8: metric 4, top pickup and drop-off zones ------------------------
-
-AIRPORT = "(pickup_zone_id IN (1, 132, 138) OR dropoff_zone_id IN (1, 132, 138))"
-BOTH_KNOWN = "pickup_zone_id NOT IN (264, 265) AND dropoff_zone_id NOT IN (264, 265)"
-# Manhattan zones by ID, so the trip-type rule needs no join to the zone table.
-MANHATTAN = "(SELECT zone_id FROM zone WHERE borough = 'Manhattan')"
-BOTH_MANHATTAN = f"(pickup_zone_id IN {MANHATTAN} AND dropoff_zone_id IN {MANHATTAN})"
-# Each trip type's rule from spec.md, written out independently of dashboard/metrics.py.
-TRIP_TYPE_RULES = {
-    "Airport": f"AND {BOTH_KNOWN} AND {AIRPORT}",
-    "Within Manhattan": f"AND {BOTH_KNOWN} AND NOT {AIRPORT} AND {BOTH_MANHATTAN}",
-    "Outer boroughs": f"AND {BOTH_KNOWN} AND NOT {AIRPORT} AND NOT {BOTH_MANHATTAN}",
-}
+# (Uses the shared trip-type rule, TRIP_TYPE_RULES, defined in the Issue #29 section.)
 
 
 def zone_counts(engine, column: str, extra: str = "") -> dict[int, int]:
