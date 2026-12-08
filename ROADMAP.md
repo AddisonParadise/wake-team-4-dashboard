@@ -7,7 +7,7 @@ acceptance criteria and the tests that prove it.
 | Phase | Goal | Issues |
 |---|---|---|
 | 1. Data connection | The app reads the team's database, locally and on Community Cloud | #4 |
-| 2. Data layer | Every metric in the spec has a tested function in `dashboard/metrics.py` | #5, #6, #7, #8, #9, #10, #11, #12, #13, #14, #15 |
+| 2. Data layer | Every metric in the spec has a tested function in `dashboard/metrics.py` | #5, #6, #7, #8, #9, #10, #11, #12, #13, #14, #15, #29 |
 | 3. Views | Each stakeholder question has a screen section that answers it, built as `design.md` draws it | #16, #17, #18, #19 |
 | 4. Filters | The interactions the spec lists work, and the numbers still reconcile | #20, #21, #22, #23 |
 | 5. Polish and deploy | The app follows every rule in `design.md`; `mockup.py` is gone; the live app link is in the README | #24, #25 |
@@ -29,6 +29,7 @@ Longest chain (any delay here delays the whole dashboard):
 | #13 Metric 8 | #18 |
 | #14 Metrics 9-10 | #15, #19 |
 | #15 Metric 11 | #19 |
+| #29 Stronger metric 1 checks | nothing (off the critical path) |
 | #16, #18, #19 Screens 1, 3, 4 | #20 |
 | #17 Screen 2 | #20, #22, #23 |
 | #20 Date range filter | #21, #24 |
