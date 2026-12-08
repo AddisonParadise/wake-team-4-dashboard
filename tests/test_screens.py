@@ -29,7 +29,9 @@ from test_metrics import (
     holidays_in_data,
     independent_day_type_hours,
     independent_slots,
+    independent_slots_by_type,
     independent_speeds,
+    TRIP_TYPE_RULES,
     route_counts,
     zone_counts,
 )
@@ -464,12 +466,18 @@ def slot_name(slot: tuple[int, int]) -> str:
     return f"{DAYS[slot[0] - 1]} {CLOCK[slot[1]]}"
 
 
-def slot_averages(engine) -> dict[tuple[int, int], float]:
-    """Independent average trips per slot. Every slot has trips at the default filters."""
-    rows = independent_slots(engine)
+def slot_averages(engine, trip_type: str = "All trips") -> dict[tuple[int, int], float]:
+    """Independent average trips per slot, all 168. Every slot has trips at the
+    default filters; under a trip type, a slot with no trips counts as 0."""
+    if trip_type == "All trips":
+        rows = independent_slots(engine)
+    else:
+        rows = independent_slots_by_type(engine, trip_type)
     found = {(int(r.dow), int(r.hour)): float(r.avg_trips) for r in rows.itertuples()}
-    assert len(found) == 168
-    return found
+    if trip_type == "All trips":
+        assert len(found) == 168
+    return {(day, hour): found.get((day, hour), 0.0)
+            for day in range(1, 8) for hour in range(24)}
 
 
 def test_screen1_ac1(engine):
@@ -551,20 +559,24 @@ def test_screen1_ac21(engine):
 # --- The opening sentence and tiles design.md draws on screen 1 ------------------
 
 
-def overall_speed(engine) -> float:
+def overall_speed(engine, extra: str = "") -> float:
     """Average speed over the period: all speed trips' miles / hours, not split by slot."""
     sql = f"""SELECT SUM(distance_miles)
                      / (SUM(EXTRACT(EPOCH FROM dropoff_at) - EXTRACT(EPOCH FROM pickup_at)) / 3600)
-              FROM trip WHERE {VALID} AND distance_miles > 0"""
+              FROM trip WHERE {VALID} AND distance_miles > 0 {extra}"""
     return float(scalar(engine, sql, {"start": START, "end": END}))
 
 
-def expected_when_tiles(engine) -> dict[str, tuple]:
+def expected_when_tiles(engine, trip_type: str = "All trips") -> dict[str, tuple]:
     """Each tile's name, value and comparison, from independent counts."""
-    slots, hours = slot_averages(engine), independent_day_type_hours(engine)
-    speeds = independent_speeds(engine)
+    extra = TRIP_TYPE_RULES.get(trip_type, "")
+    slots = slot_averages(engine, trip_type)
+    hours = independent_day_type_hours(engine, extra)
+    hours = {(day_type, h): hours.get((day_type, h), 0.0)
+             for day_type in ("Weekday", "Weekend") for h in range(24)}
+    speeds = independent_speeds(engine, extra)
     average = sum(slots.values()) / len(slots)
-    average_speed = overall_speed(engine)
+    average_speed = overall_speed(engine, extra)
 
     def short(slot):
         return f"{DAYS[slot[0] - 1][:3]} {CLOCK[slot[1]]}"
