@@ -73,8 +73,9 @@ def kpi_row(tiles: list[dict]) -> None:
     Each tile is {"label", "value", "kind"} plus, optionally, "delta" (the
     change against the comparison, same kind, written to the same precision
     as the value) and "versus" (what it is compared with, such as "vs last
-    year"). "neutral": True shows the change in gray, for a comparison that is
-    neither good nor bad (red is kept for a loss or a miss).
+    year"). A fall shows in red, as a loss; a rise in gray, since design.md
+    allows no other color. "neutral": True shows any change in gray, for a
+    comparison that is neither good nor bad.
     "delta_kind": "points" writes a change in a share as percentage points
     (0.04 -> "+4.0 pts"), since 45.1% to 49.1% is not a 4.0% rise.
     "unit" is written after the value and the change (" mph").
@@ -83,6 +84,7 @@ def kpi_row(tiles: list[dict]) -> None:
     """
     for column, tile in zip(st.columns(len(tiles)), tiles):
         delta = tile.get("note")
+        is_loss = tile.get("delta") is not None and float(tile["delta"]) < 0
         if tile.get("delta") is not None:
             sign = "+" if float(tile["delta"]) >= 0 else "-"
             if tile.get("delta_kind") == "points":
@@ -95,7 +97,8 @@ def kpi_row(tiles: list[dict]) -> None:
                 delta += f" {tile['versus']}"
         column.metric(
             tile["label"], fmt(tile["value"], tile["kind"]) + tile.get("unit", ""), delta,
-            delta_color="off" if tile.get("neutral") or tile.get("note") else "normal",
+            # "normal" draws a fall in red; "off" draws it in gray.
+            delta_color="normal" if is_loss and not tile.get("neutral") else "off",
             delta_arrow="off" if tile.get("note") else "auto",
         )
 
