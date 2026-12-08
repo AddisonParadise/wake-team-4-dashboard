@@ -20,6 +20,7 @@ from dashboard.metrics import (
     busiest_quietest_slots,
     revenue_by_trip_type,
     revenue_per_trip_and_hour,
+    revenue_per_trip_hour_by_band,
     top_pickup_zones_by_band,
     top_routes,
     top_zones,
@@ -582,3 +583,54 @@ def test_ac8_weekday_4_8pm_top_zones(engine):
     first, second = df.iloc[0], df.iloc[1]
     assert (int(first["zone_id"]), round(float(first["avg_trips"]), 1)) == (74, 84.8)
     assert (int(second["zone_id"]), round(float(second["avg_trips"]), 1)) == (75, 83.7)
+
+
+# --- Issue #15: metric 11, revenue per trip hour by time band -----------------
+
+def independent_band_pay(engine, start: date = START, end: date = END) -> dict[tuple, float]:
+    """Metric 11 by another road: one query per trip type (no zone join) totals
+    revenue and trip hours for each pickup hour, and Python adds the hours into bands."""
+    out = {}
+    for trip_type, extra in TRIP_TYPE_RULES.items():
+        sql = f"""
+            SELECT EXTRACT(HOUR FROM pickup_at)::int AS hour,
+                   SUM(total_amount) - SUM(tip_amount) AS revenue,
+                   EXTRACT(EPOCH FROM SUM(dropoff_at - pickup_at)) / 3600 AS trip_hours
+            FROM trip WHERE {VALID} {extra}
+            GROUP BY 1
+        """
+        with engine.connect() as conn:
+            rows = conn.execute(text(sql), {"start": start, "end": end}).all()
+        by_hour = {r.hour: (float(r.revenue), float(r.trip_hours)) for r in rows}
+        for band, hours in BAND_HOURS.items():
+            in_band = [by_hour[h] for h in hours if h in by_hour]
+            out[trip_type, band] = sum(r for r, _ in in_band) / sum(t for _, t in in_band)
+    return out
+
+
+def test_metric11_reconciles(engine):
+    """All 12 figures match the independent ones, highest pay first, for the
+    default 12 months and for another period (so the date filter counts too)."""
+    for start, end in [(START, END), (date(2024, 1, 1), date(2024, 12, 31))]:
+        ind = independent_band_pay(engine, start, end)
+        df = revenue_per_trip_hour_by_band(engine, start, end)
+        pay = df["revenue_per_trip_hour"].astype(float).tolist()
+        on_screen = dict(zip(zip(df["trip_type"], df["time_band"]), pay))
+        assert len(df) == len(on_screen) == 12
+        assert on_screen.keys() == ind.keys()
+        for key, expected in ind.items():
+            assert abs(on_screen[key] - expected) < 1e-4, (start, key)
+        assert pay == sorted(pay, reverse=True)  # design.md: highest pay first
+
+
+def test_ac17_12_rows_airport_6_10am_best(engine):
+    """AC-17: 12 months -> 12 rows (3 trip types x 4 time bands); Airport's highest
+    band is 6-10am at $134.20 per trip hour."""
+    df = revenue_per_trip_hour_by_band(engine, START, END)
+    assert len(df) == 12
+    assert set(zip(df["trip_type"], df["time_band"])) == {
+        (trip_type, band) for trip_type in TRIP_TYPE_RULES for band in BAND_HOURS}
+    airport = df[df["trip_type"] == "Airport"].set_index("time_band")["revenue_per_trip_hour"]
+    airport = airport.astype(float)
+    assert airport.idxmax() == "6-10am"
+    assert round(airport["6-10am"], 2) == 134.20

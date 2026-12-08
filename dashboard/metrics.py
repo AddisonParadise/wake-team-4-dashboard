@@ -408,12 +408,14 @@ def avg_trips_per_day_by_month(engine: sqlalchemy.Engine) -> pd.DataFrame:
 #
 # Valid trips in the period with both zones known, one row per trip, tagged
 # with its trip type, its revenue (everything paid except tips, which are
-# never recorded for cash) and its length in hours. Needs :start and :end.
+# never recorded for cash), its length in hours and the hour (0-23) it started.
+# Needs :start and :end.
 
 TYPED_TRIPS = f"""
     SELECT {TRIP_TYPE_CASE} AS trip_type,
            t.total_amount - t.tip_amount AS revenue,
-           EXTRACT(EPOCH FROM t.dropoff_at - t.pickup_at) / 3600 AS hours
+           EXTRACT(EPOCH FROM t.dropoff_at - t.pickup_at) / 3600 AS hours,
+           EXTRACT(HOUR FROM t.pickup_at)::int AS pickup_hour
     FROM trip t
     JOIN zone pz ON pz.zone_id = t.pickup_zone_id
     JOIN zone dz ON dz.zone_id = t.dropoff_zone_id
@@ -551,3 +553,38 @@ def top_pickup_zones_by_band(
         "dows": list(DAY_TYPE_DOWS[day_type]),
         "hours": list(TIME_BAND_HOURS[time_band]),
     })
+
+
+# --- Screen 4: question 11 (Issue #15) ---------------------------------------
+
+# The time band of each pickup hour, as SQL built from TIME_BAND_HOURS.
+TIME_BAND_CASE = "CASE " + " ".join(
+    f"WHEN pickup_hour IN ({', '.join(map(str, hours))}) THEN '{band}'"
+    for band, hours in TIME_BAND_HOURS.items()
+) + " END"
+
+
+def revenue_per_trip_hour_by_band(
+    engine: sqlalchemy.Engine,
+    start=DEFAULT_START,
+    end=DEFAULT_END,
+) -> pd.DataFrame:
+    """Metric 11: revenue per trip hour for each trip type and time band.
+
+    Same trips as metric 9, split by time band of the pickup hour
+    (TIME_BAND_HOURS). Revenue per trip hour = total revenue / total trip
+    hours within each trip type and time band.
+
+    12 rows, ordered by revenue per trip hour, largest first. Columns:
+    trip_type, time_band, revenue_per_trip_hour (unrounded).
+    """
+    sql = f"""
+        WITH typed AS ({TYPED_TRIPS})
+        SELECT trip_type,
+               {TIME_BAND_CASE} AS time_band,
+               (SUM(revenue) / SUM(hours))::float AS revenue_per_trip_hour
+        FROM typed
+        GROUP BY 1, 2
+        ORDER BY revenue_per_trip_hour DESC
+    """
+    return read_sql(engine, sql, {"start": start, "end": end})
