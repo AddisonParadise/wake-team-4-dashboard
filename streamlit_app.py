@@ -405,7 +405,8 @@ def seasons_holidays(holidays: pd.DataFrame, drop: pd.Series) -> None:
     """Question 8: each holiday against the same weekday that month, by year."""
     charts.headline(
         f"{drop['name']} 2025 cut trips by {points(abs(drop['value']))}",
-        "Trips against the same weekday that month | blank = not yet in the data",
+        "Change in trips on each holiday against the same weekday that month | "
+        f"{period_words(metrics.DATA_START, metrics.DATA_END)} | blank = not yet in the data",
     )
     by_year = holidays.assign(year=pd.to_datetime(holidays["holiday_date"]).dt.year.astype(str))
     grid = by_year.pivot(index="holiday", columns="year", values="pct_diff")
@@ -467,7 +468,7 @@ def money_per_hour(filters: tuple, about: str) -> None:
     charts.headline(
         f"{best['trip_type']} trips earn {charts.fmt(best['revenue_per_trip_hour'], 'cents')} "
         "per trip hour, the most of any type",
-        f"Revenue excludes tips | {about}",
+        f"Revenue per trip hour and per trip, by trip type, excluding tips | {about}",
     )
     st.info("Counts only time with a rider aboard. It leaves out waiting for fares and "
             "empty drives back, so it is not earnings per shift hour.")
