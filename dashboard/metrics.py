@@ -169,7 +169,30 @@ def avg_speed_per_slot(
     Sunday), day (full name), hour (0-23), speed_mph (unrounded; missing when
     the slot has no trips, never 0).
     """
-    raise NotImplementedError("Issue #7")
+    joins, where = trip_filter(trip_type)
+    sql = f"""
+        WITH slots AS (   -- all 168 slots, so a slot with no trips shows blank
+            SELECT dow, hour
+            FROM generate_series(1, 7) AS dow CROSS JOIN generate_series(0, 23) AS hour
+        ),
+        totals AS (       -- speed trips only: valid trips that moved
+            SELECT EXTRACT(ISODOW FROM t.pickup_at)::int AS dow,
+                   EXTRACT(HOUR FROM t.pickup_at)::int AS hour,
+                   SUM(t.distance_miles) AS miles,
+                   EXTRACT(EPOCH FROM SUM(t.dropoff_at - t.pickup_at)) / 3600 AS hours
+            FROM trip t {joins}
+            WHERE {where} AND t.distance_miles > 0
+            GROUP BY 1, 2
+        )
+        SELECT s.dow, s.hour,
+               (c.miles / NULLIF(c.hours, 0))::float AS speed_mph
+        FROM slots s
+        LEFT JOIN totals c USING (dow, hour)
+        ORDER BY s.dow, s.hour
+    """
+    df = read_sql(engine, sql, {"start": start, "end": end, "trip_type": trip_type})
+    df.insert(1, "day", df["dow"].map(DAY_NAMES))
+    return df
 
 
 def day_type(timestamp: str) -> str:
