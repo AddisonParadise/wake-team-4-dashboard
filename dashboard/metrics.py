@@ -62,6 +62,13 @@ TRIP_TYPE_CASE = """
 """
 
 
+# All 168 day-and-hour slots, for LEFT JOINs that must keep slots with no trips.
+ALL_SLOTS = """
+    SELECT dow, hour
+    FROM generate_series(1, 7) AS dow CROSS JOIN generate_series(0, 23) AS hour
+"""
+
+
 def trip_filter(trip_type: str) -> tuple[str, str]:
     """The joins and WHERE clause for valid trips of one trip type.
 
@@ -106,10 +113,7 @@ def avg_trips_per_slot(
                                  INTERVAL '1 day') AS d
             GROUP BY 1
         ),
-        slots AS (        -- all 168 slots, so a slot with no trips shows 0
-            SELECT dow, hour
-            FROM generate_series(1, 7) AS dow CROSS JOIN generate_series(0, 23) AS hour
-        ),
+        slots AS ({ALL_SLOTS}),  -- so a slot with no trips shows 0
         counts AS (
             SELECT EXTRACT(ISODOW FROM t.pickup_at)::int AS dow,
                    EXTRACT(HOUR FROM t.pickup_at)::int AS hour,
@@ -153,6 +157,43 @@ def busiest_quietest_slots(
          ranked_list("Quietest", slots.nsmallest(10, "avg_trips"))],
         ignore_index=True,
     )
+
+
+def avg_speed_per_slot(
+    engine: sqlalchemy.Engine,
+    start=DEFAULT_START,
+    end=DEFAULT_END,
+    trip_type: str = "All trips",
+) -> pd.DataFrame:
+    """Metric 14: average trip speed (mph) in each day-and-hour slot.
+
+    Total miles divided by total trip hours over speed trips (valid trips with
+    distance_miles > 0) started in the slot; not an average of each trip's
+    speed. One row per slot (168 rows), columns: dow (1 = Monday ... 7 =
+    Sunday), day (full name), hour (0-23), speed_mph (unrounded; missing when
+    the slot has no trips, never 0).
+    """
+    joins, where = trip_filter(trip_type)
+    sql = f"""
+        WITH slots AS ({ALL_SLOTS}),  -- so a slot with no trips shows blank
+        totals AS (       -- speed trips only: valid trips that moved
+            SELECT EXTRACT(ISODOW FROM t.pickup_at)::int AS dow,
+                   EXTRACT(HOUR FROM t.pickup_at)::int AS hour,
+                   SUM(t.distance_miles) AS miles,
+                   EXTRACT(EPOCH FROM SUM(t.dropoff_at - t.pickup_at)) / 3600 AS hours
+            FROM trip t {joins}
+            WHERE {where} AND t.distance_miles > 0
+            GROUP BY 1, 2
+        )
+        SELECT s.dow, s.hour,
+               (c.miles / NULLIF(c.hours, 0))::float AS speed_mph
+        FROM slots s
+        LEFT JOIN totals c USING (dow, hour)
+        ORDER BY s.dow, s.hour
+    """
+    df = read_sql(engine, sql, {"start": start, "end": end, "trip_type": trip_type})
+    df.insert(1, "day", df["dow"].map(DAY_NAMES))
+    return df
 
 
 def day_type(timestamp: str) -> str:
