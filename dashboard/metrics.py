@@ -155,6 +155,11 @@ def busiest_quietest_slots(
     )
 
 
+def day_type(timestamp: str) -> str:
+    """SQL for 'Weekday' (Mon-Fri) or 'Weekend' (Sat-Sun) of a date or timestamp."""
+    return f"CASE WHEN EXTRACT(ISODOW FROM {timestamp}) >= 6 THEN 'Weekend' ELSE 'Weekday' END"
+
+
 def weekday_weekend_curve(
     engine: sqlalchemy.Engine,
     start=DEFAULT_START,
@@ -174,8 +179,7 @@ def weekday_weekend_curve(
     joins, where = trip_filter(trip_type)
     sql = f"""
         WITH dates AS (   -- calendar dates in the period, per day type
-            SELECT CASE WHEN EXTRACT(ISODOW FROM d) >= 6
-                        THEN 'Weekend' ELSE 'Weekday' END AS day_type,
+            SELECT {day_type('d')} AS day_type,
                    COUNT(*) AS n_dates
             FROM generate_series(CAST(:start AS date), CAST(:end AS date),
                                  INTERVAL '1 day') AS d
@@ -187,8 +191,7 @@ def weekday_weekend_curve(
             CROSS JOIN generate_series(0, 23) AS hour
         ),
         counts AS (
-            SELECT CASE WHEN EXTRACT(ISODOW FROM t.pickup_at) >= 6
-                        THEN 'Weekend' ELSE 'Weekday' END AS day_type,
+            SELECT {day_type('t.pickup_at')} AS day_type,
                    EXTRACT(HOUR FROM t.pickup_at)::int AS hour,
                    COUNT(*) AS trips
             FROM trip t {joins}
