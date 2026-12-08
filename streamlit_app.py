@@ -46,6 +46,11 @@ def period_label(start: str, end: str) -> str:
     return f"{first.day} {first:%b %Y} - {last.day} {last:%b %Y}"
 
 
+def house(column: pd.Series, kind: str) -> pd.Series:
+    """A table column written the house way ("$5,594,540", "49.1%")."""
+    return column.map(lambda value: charts.fmt(value, kind))
+
+
 def year_earlier(day: str) -> str:
     return (pd.Timestamp(day) - pd.DateOffset(years=1)).strftime("%Y-%m-%d")
 
@@ -83,19 +88,20 @@ def money_screen(start: str = metrics.DEFAULT_START, end: str = metrics.DEFAULT_
         f"{charts.fmt(best['revenue_per_trip_hour'], 'cents')} per trip hour, {contrast}"
     )
 
-    before_shares = before.set_index("trip_type")["share"]
+    # Year-earlier comparisons; none when the data do not reach back that far.
+    revenue_change = revenue.sum() - before["revenue"].sum() if not before.empty else None
+    share_before = before.set_index("trip_type")["share"].get(largest["trip_type"])
+    share_change = largest["share"] - share_before if share_before is not None else None
+
     charts.kpi_row([
         {"label": "Total revenue", "value": revenue.sum(), "kind": "money",
-         "delta": revenue.sum() - before["revenue"].sum() if not before.empty else None,
-         "versus": "vs a year earlier"},
+         "delta": revenue_change, "versus": "vs a year earlier"},
         {"label": f"Best per trip hour: {best['trip_type']}",
          "value": best["revenue_per_trip_hour"], "kind": "cents",
          "delta": best["revenue_per_trip_hour"] - all_trips_per_hour,
          "versus": "vs all trips"},
         {"label": f"Largest share: {largest['trip_type']}", "value": largest["share"],
-         "kind": "percent",
-         "delta": largest["share"] - before_shares.get(largest["trip_type"], float("nan"))
-         if largest["trip_type"] in before_shares else None,
+         "kind": "percent", "delta": share_change,
          "versus": "vs a year earlier", "neutral": True},
     ])
 
@@ -130,9 +136,9 @@ def money_screen(start: str = metrics.DEFAULT_START, end: str = metrics.DEFAULT_
     st.dataframe(
         pd.DataFrame({
             "Trip type": by_type["trip_type"],
-            "Trips": by_type["trips"].map(lambda v: charts.fmt(v, "count")),
-            "Revenue": by_type["revenue"].map(lambda v: charts.fmt(v, "money")),
-            "Share": by_type["share"].map(lambda v: charts.fmt(v, "percent")),
+            "Trips": house(by_type["trips"], "count"),
+            "Revenue": house(by_type["revenue"], "money"),
+            "Share": house(by_type["share"], "percent"),
         }),
         hide_index=True,
     )
@@ -149,8 +155,7 @@ def money_screen(start: str = metrics.DEFAULT_START, end: str = metrics.DEFAULT_
         pd.DataFrame({
             "Trip type": by_band["trip_type"],
             "Time band": by_band["time_band"],
-            "Revenue per trip hour": by_band["revenue_per_trip_hour"].map(
-                lambda v: charts.fmt(v, "cents")),
+            "Revenue per trip hour": house(by_band["revenue_per_trip_hour"], "cents"),
         }),
         hide_index=True,
     )
