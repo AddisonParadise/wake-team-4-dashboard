@@ -15,6 +15,7 @@ from sqlalchemy import text
 
 from conftest import scalar
 from dashboard.metrics import (
+    avg_speed_per_slot,
     avg_trips_per_day_by_month,
     avg_trips_per_slot,
     busiest_quietest_slots,
@@ -635,6 +636,68 @@ def test_ac17_12_rows_airport_6_10am_best(engine):
     airport = airport.astype(float)
     assert airport.idxmax() == "6-10am"
     assert round(airport["6-10am"], 2) == 134.20
+
+
+# --- Issue #7: metric 14, average trip speed by hour slot ---------------------
+
+
+def independent_speeds(engine, extra: str = "") -> dict[tuple[int, int], float]:
+    """Metric 14 by another road: total miles and total hours per slot straight
+    from the trip table (no zone join), over valid trips with distance > 0.
+    Only slots that have trips appear."""
+    sql = f"""SELECT EXTRACT(ISODOW FROM pickup_at)::int AS dow,
+                     EXTRACT(HOUR FROM pickup_at)::int AS hour,
+                     SUM(distance_miles) AS miles,
+                     EXTRACT(EPOCH FROM SUM(dropoff_at - pickup_at)) / 3600 AS hours
+              FROM trip WHERE {VALID} AND distance_miles > 0 {extra}
+              GROUP BY 1, 2"""
+    with engine.connect() as conn:
+        rows = conn.execute(text(sql), {"start": START, "end": END}).all()
+    return {(int(d), int(h)): float(m) / float(hr) for d, h, m, hr in rows}
+
+
+def _speed(df: pd.DataFrame, day: str, hour: int) -> float:
+    row = df[(df["day"] == day) & (df["hour"] == hour)]
+    assert len(row) == 1, f"expected one {day} {hour}:00 slot, got {len(row)}"
+    return float(row["speed_mph"].iloc[0])
+
+
+def test_metric14_reconciles(engine):
+    """Every slot's speed equals the independent miles / hours, for every Trip
+    type choice; a slot with no trips is blank (missing), never 0."""
+    for trip_type, extra in {"All trips": "", **TRIP_TYPE_RULES}.items():
+        df = avg_speed_per_slot(engine, START, END, trip_type)
+        assert len(df) == 168
+        independent = independent_speeds(engine, extra)
+        for row in df.itertuples():
+            key = (int(row.dow), int(row.hour))
+            if key in independent:
+                assert abs(float(row.speed_mph) - independent[key]) < 1e-9, (trip_type, key)
+            else:
+                assert pd.isna(row.speed_mph), (trip_type, key)
+
+
+def test_ac21_speed_grid_slowest_fastest(engine):
+    """AC-21: All trips, 12 months -> 168 slots; slowest Wednesday 4pm at 9.6 mph,
+    fastest Wednesday 4am at 20.6 mph; Thursday 5pm 9.8 mph."""
+    df = avg_speed_per_slot(engine, START, END, "All trips")
+    assert len(df) == 168
+    assert df[["dow", "hour"]].drop_duplicates().shape[0] == 168
+    slowest = df.loc[df["speed_mph"].idxmin()]
+    fastest = df.loc[df["speed_mph"].idxmax()]
+    assert (slowest["day"], int(slowest["hour"]), round(float(slowest["speed_mph"]), 1)) == ("Wednesday", 16, 9.6)
+    assert (fastest["day"], int(fastest["hour"]), round(float(fastest["speed_mph"]), 1)) == ("Wednesday", 4, 20.6)
+    assert round(_speed(df, "Thursday", 17), 1) == 9.8
+
+
+def test_ac22_airport_speed_blank_slot(engine):
+    """AC-22: Airport, 12 months -> Thursday 5pm 16.3 mph; the one slot with no
+    airport trips is blank, not 0."""
+    df = avg_speed_per_slot(engine, START, END, "Airport")
+    assert len(df) == 168
+    assert round(_speed(df, "Thursday", 17), 1) == 16.3
+    assert int(df["speed_mph"].isna().sum()) == 1
+    assert not (df["speed_mph"] == 0).any()
 
 
 # --- Issue #19: screen 4's tiles, against a year earlier and all trips ---------
