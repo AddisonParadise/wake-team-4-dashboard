@@ -249,6 +249,34 @@ def top_routes(
     return read_sql(engine, sql, {"start": start, "end": end, "trip_type": trip_type})
 
 
+MAP_SHOWS = ("Pickups", "Drop-offs")
+
+
+def trips_by_zone(
+    engine: sqlalchemy.Engine,
+    start=DEFAULT_START,
+    end=DEFAULT_END,
+    trip_type: str = "All trips",
+    map_shows: str = "Pickups",
+) -> pd.DataFrame:
+    """Metric 13: valid trips starting (or ending) in each area of the zone map.
+
+    Count of valid trips in the period by pickup_zone_id ("Pickups") or by
+    dropoff_zone_id ("Drop-offs"). The end being counted must be a known zone
+    (not 264 Unknown or 265 Outside of NYC); a trip type other than "All trips"
+    also needs both zones known, as trip_filter does. Any other map_shows
+    raises ValueError.
+
+    Zones 56 and 57 are one area, shown as 56; zones 103, 104 and 105 are one
+    area, shown as 103. Those are the numbers data/taxi_zones.geojson uses
+    (its `locationid`). An area with no trips shows 0.
+
+    260 rows, most trips first, columns: zone_id (the area's `locationid`),
+    zone_name, borough, trips.
+    """
+    raise NotImplementedError("Issue #11")
+
+
 # The whole data range: metric 7 and 8 ignore the period filter (spec AC-12).
 DATA_START = "2023-01-01"
 DATA_END = "2026-09-30"

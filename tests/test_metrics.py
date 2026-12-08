@@ -6,14 +6,17 @@ reaches it another way. Acceptance tests check the Issue's AC lines.
 """
 
 import calendar
+import json
 from datetime import date
+from pathlib import Path
 
 import pandas as pd
 from sqlalchemy import text
 
 from conftest import scalar
 from dashboard.metrics import (avg_trips_per_day_by_month, avg_trips_per_slot,
-                               busiest_quietest_slots, top_routes, top_zones)
+                               busiest_quietest_slots, top_routes, top_zones,
+                               trips_by_zone)
 
 START, END = date(2025, 10, 1), date(2026, 9, 30)  # spec: default 12-month period
 
@@ -284,3 +287,67 @@ def test_ac11_45_months_jan_2025_1498(engine):
     assert len(df) == 45
     jan_2025 = df[(df["year"] == 2025) & (df["month"] == 1)].iloc[0]
     assert round(float(jan_2025["avg_trips_per_day"])) == 1_498
+
+
+# --- Issue #11: metric 13, trips by zone for the map ----------------------------
+
+ZONE_MAP = Path(__file__).resolve().parent.parent / "data" / "taxi_zones.geojson"
+# spec: zones the boundary file cannot tell apart, and the area each is drawn in.
+MERGED_AREAS = {57: 56, 104: 103, 105: 103}
+
+
+def map_file_areas() -> set[int]:
+    """The zone numbers the map file has outlines for."""
+    features = json.loads(ZONE_MAP.read_text(encoding="utf-8"))["features"]
+    return {int(f["properties"]["locationid"]) for f in features}
+
+
+def area_counts(engine, column: str, extra: str = "") -> dict[int, int]:
+    """Independent trips per map area: every outline in the map file starts at 0,
+    then plain per-zone counts from the trip table are added in Python."""
+    areas = dict.fromkeys(map_file_areas(), 0)
+    for zone_id, trips in zone_counts(engine, column, extra).items():
+        areas[MERGED_AREAS.get(zone_id, zone_id)] += trips
+    return areas
+
+
+def by_area(df: pd.DataFrame) -> dict[int, int]:
+    """The screen's counts as {area: trips}; fails if an area appears twice."""
+    assert df["zone_id"].is_unique
+    return {int(z): int(n) for z, n in zip(df["zone_id"], df["trips"])}
+
+
+def test_metric13_reconciles(engine):
+    """Every map area's count equals the independent count, for pickups and
+    drop-offs and every Trip type choice."""
+    for map_shows, column in (("Pickups", "pickup_zone_id"),
+                              ("Drop-offs", "dropoff_zone_id")):
+        for trip_type, extra in {"All trips": "", **TRIP_TYPE_RULES}.items():
+            on_screen = trips_by_zone(engine, START, END, trip_type, map_shows)
+            assert by_area(on_screen) == area_counts(engine, column, extra)
+
+
+def test_ac19_map_pickups_260_areas(engine):
+    df = trips_by_zone(engine, START, END, "All trips", "Pickups")
+    areas = by_area(df)
+    assert len(df) == 260
+    assert set(areas) == map_file_areas()  # every area has an outline to shade
+    assert df["trips"].sum() == 506_609
+    darkest = df.loc[df["trips"].idxmax()]
+    assert (darkest["zone_id"], darkest["zone_name"], darkest["borough"],
+            darkest["trips"]) == (74, "East Harlem North", "Manhattan", 134_715)
+    assert areas[56] == 611  # Corona, zones 56 and 57 together
+    assert not set(areas) & {57, 104, 105, 264, 265}
+
+
+def test_ac20_map_dropoffs_totals(engine):
+    """The data half of AC-20; "no other figure changes" is a screen test (#23)."""
+    df = trips_by_zone(engine, START, END, "All trips", "Drop-offs")
+    areas = by_area(df)
+    assert len(df) == 260
+    assert df["trips"].sum() == 502_568
+    darkest = df.loc[df["trips"].idxmax()]
+    assert (darkest["zone_id"], darkest["zone_name"],
+            darkest["trips"]) == (75, "East Harlem South", 30_067)
+    assert areas[56] == 1_870  # Corona, zones 56 and 57 together
+    assert not set(areas) & {57, 104, 105, 264, 265}
