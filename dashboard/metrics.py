@@ -542,12 +542,11 @@ def holiday_effect(engine: sqlalchemy.Engine) -> pd.DataFrame:
             SELECT holiday, day FROM holidays
             WHERE day BETWEEN CAST(:start AS date) AND CAST(:end AS date)
         ),
-        daily AS (      -- valid trips per date, only in holiday months
+        daily AS (      -- valid trips per date, whole range; filtering to
+                        -- holiday months here was ~10x slower (PR #43)
             SELECT CAST(t.pickup_at AS date) AS day, COUNT(*) AS trips
             FROM trip t
             WHERE {VALID_TRIP}
-              AND date_trunc('month', t.pickup_at) IN
-                  (SELECT date_trunc('month', day) FROM in_range)
             GROUP BY 1
         ),
         comparison AS ( -- the other same-weekday dates in the holiday's month
@@ -568,7 +567,8 @@ def holiday_effect(engine: sqlalchemy.Engine) -> pd.DataFrame:
                to_char(c.day, 'FMDay') AS weekday,
                COALESCE(d.trips, 0) AS trips,
                c.comparison_avg,
-               (COALESCE(d.trips, 0) - c.comparison_avg) / c.comparison_avg * 100
+               (COALESCE(d.trips, 0) - c.comparison_avg)
+                 / NULLIF(c.comparison_avg, 0) * 100   -- blank, not an error
                  AS pct_diff
         FROM comparison c
         LEFT JOIN daily d ON d.day = c.day
