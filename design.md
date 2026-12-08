@@ -27,7 +27,7 @@ Agreed with the Design Lead on 2026-12-07. Question numbers are those in
 | 2. Where | 4. Top pickup and drop-off zones | Two sets of ranked bars, side by side | Zones compared by size | |
 | 2. Where | 5. Top pickup zones by day type and time band | Table | A short list for each shift | |
 | 2. Where | 6. Top routes | Table with trips and share | Each route needs both numbers | |
-| 3. Seasons | 7. Trips per day by month | One line per year; 2025, the latest full year, highlighted with its peak labeled | Same month compared across years | 2026 trips per day (same months of 2025); Busiest month of 2025 (2025 average); Biggest holiday drop (normal same weekday) |
+| 3. Seasons | 7. Trips per day by month | One line per year; 2025, the latest full year, highlighted with its peak labeled | Same month compared across years | 2026 trips per day (same months of 2025); Busiest month of 2025 (2025 average); Biggest holiday drop of 2025 (normal same weekday) |
 | 3. Seasons | 8. Holiday effect | Table, holidays by year | All 22 holiday dates easy to look up | |
 | 4. Money | 10. Revenue per trip and per trip hour | Two sets of ranked bars, side by side | Which trips pay best for the time | Total revenue (year earlier); Best revenue per trip hour (average of all trips); Largest revenue share (year earlier) |
 | 4. Money | 9. Revenue by trip type | Ranked percentage bars, plus a 3-row table | Shares, with trip counts and dollars | |
@@ -165,11 +165,11 @@ review of #32.)
 ```text
 +----------------------+------------------------------------------------------------------------------------+
 | SCREENS              | 2026 is running at # trips a day, #% against the same months of                    |
-|   When               | 2025; the biggest holiday drop is #, at #%.                                        |
+|   When               | 2025; the biggest holiday drop of 2025 was #, at #%.                               |
 |   Where              |                                                                                    |
 | > Seasons            | +------------------------+ +------------------------+ +------------------------+   |
 |   Money              | | 2026 trips per day     | | Busiest month of 2025  | | Biggest holiday drop   |   |
-|                      | | #                      | | Month  #               | | Holiday  -#%           |   |
+|                      | | #                      | | Month  #               | | of 2025: Holiday -#%   |   |
 | FILTERS              | | vs same months 2025    | | vs 2025 average        | | vs same weekday        |   |
 | None: always         | +------------------------+ +------------------------+ +------------------------+   |
 | 1 Jan 2023 -         | ---------------------------------------------------------------------------------- |
