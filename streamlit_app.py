@@ -67,6 +67,11 @@ def where() -> None:
     where_routes(filters, trip_type, about)
 
 
+def zone_labels(zones: pd.DataFrame) -> pd.Series:
+    """Each zone as "East Harlem North (74)"; the number keeps two Coronas apart."""
+    return zones["zone_name"] + " (" + zones["zone_id"].astype(str) + ")"
+
+
 def where_summary(filters: tuple) -> None:
     """The opening sentence and the three tiles."""
     pickups = load("trips_by_zone", *filters, "Pickups")
@@ -102,14 +107,12 @@ def where_map(filters: tuple, map_shows: str, about: str) -> None:
 def where_top_zones(filters: tuple, about: str) -> None:
     """Question 4: the top pickup and drop-off zones."""
     zones = load("top_zones", *filters)
-    # The zone number keeps two zones with one name (such as Corona) apart.
-    zones = zones.assign(
-        label=[f"{z.zone_name} ({z.zone_id}), {z.borough}" for z in zones.itertuples()])
+    zones = zones.assign(label=zone_labels(zones) + ", " + zones["borough"])
     pickups, dropoffs = (zones[zones["end"] == side] for side in ("Pickup", "Drop-off"))
-    first, last = pickups.iloc[0], dropoffs.iloc[0]
+    top_pickup, top_dropoff = pickups.iloc[0], dropoffs.iloc[0]
     charts.headline(
-        f"{first['zone_name']} leads pickups ({charts.fmt(first['trips'], 'count')}), "
-        f"{last['zone_name']} drop-offs ({charts.fmt(last['trips'], 'count')})",
+        f"{top_pickup['zone_name']} leads pickups ({charts.fmt(top_pickup['trips'], 'count')}), "
+        f"{top_dropoff['zone_name']} drop-offs ({charts.fmt(top_dropoff['trips'], 'count')})",
         f"Trips, top 10 zones at each end | {about}",
     )
     for column, title, rows in zip(st.columns(2), ("Pickups", "Drop-offs"), (pickups, dropoffs)):
@@ -128,7 +131,7 @@ def where_by_band(filters: tuple, day_type: str, time_band: str, about: str) -> 
         f"Average trips per day, top 10 pickup zones | {about} | {day_type}s {time_band}",
     )
     rows = pd.DataFrame({
-        "Zone": [f"{z.zone_name} ({z.zone_id})" for z in zones.itertuples()],
+        "Zone": zone_labels(zones),
         "Borough": zones["borough"],
         "Trips per day": zones["avg_trips"],
     })
