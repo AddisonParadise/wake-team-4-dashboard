@@ -171,7 +171,42 @@ def weekday_weekend_curve(
     avg_trips (unrounded), is_peak (True on exactly one row per day type).
     Weekday rows first, each in hour order.
     """
-    raise NotImplementedError("Issue #6")
+    joins, where = trip_filter(trip_type)
+    sql = f"""
+        WITH dates AS (   -- calendar dates in the period, per day type
+            SELECT CASE WHEN EXTRACT(ISODOW FROM d) >= 6
+                        THEN 'Weekend' ELSE 'Weekday' END AS day_type,
+                   COUNT(*) AS n_dates
+            FROM generate_series(CAST(:start AS date), CAST(:end AS date),
+                                 INTERVAL '1 day') AS d
+            GROUP BY 1
+        ),
+        hours AS (        -- all 48 day-type hours, so an hour with no trips shows 0
+            SELECT day_type, hour
+            FROM (VALUES ('Weekday'), ('Weekend')) AS v(day_type)
+            CROSS JOIN generate_series(0, 23) AS hour
+        ),
+        counts AS (
+            SELECT CASE WHEN EXTRACT(ISODOW FROM t.pickup_at) >= 6
+                        THEN 'Weekend' ELSE 'Weekday' END AS day_type,
+                   EXTRACT(HOUR FROM t.pickup_at)::int AS hour,
+                   COUNT(*) AS trips
+            FROM trip t {joins}
+            WHERE {where}
+            GROUP BY 1, 2
+        )
+        SELECT h.day_type, h.hour,
+               COALESCE(c.trips, 0)::float / d.n_dates AS avg_trips
+        FROM hours h
+        JOIN dates d USING (day_type)
+        LEFT JOIN counts c USING (day_type, hour)
+        ORDER BY h.day_type, h.hour
+    """
+    df = read_sql(engine, sql, {"start": start, "end": end, "trip_type": trip_type})
+    # Peak: the first hour with the day type's highest average (ties go to the earlier hour).
+    peak_rows = df.groupby("day_type")["avg_trips"].idxmax()
+    df["is_peak"] = df.index.isin(peak_rows)
+    return df
 
 
 # --- Screen 2: where (Issue #8)------------------------------------------------
