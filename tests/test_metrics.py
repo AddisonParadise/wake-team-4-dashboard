@@ -5,13 +5,15 @@ Reconciliation tests check each figure against an independent SQL answer that
 reaches it another way. Acceptance tests check the Issue's AC lines.
 """
 
+import calendar
 from datetime import date
 
 import pandas as pd
 from sqlalchemy import text
 
 from conftest import scalar
-from dashboard.metrics import avg_trips_per_slot, busiest_quietest_slots, top_zones
+from dashboard.metrics import (avg_trips_per_day_by_month, avg_trips_per_slot,
+                               busiest_quietest_slots, top_zones)
 
 START, END = date(2025, 10, 1), date(2026, 9, 30)  # spec: default 12-month period
 
@@ -195,3 +197,41 @@ def test_ac7_airport_top_pickup_82(engine):
     df = top_zones(engine, START, END, "Airport")
     top_pickup = df[df["end"] == "Pickup"].iloc[0]
     assert (top_pickup["zone_id"], top_pickup["trips"]) == (82, 5_052)
+
+
+# --- Issue #12: metric 7, average trips per day by month ----------------------
+
+def months_2023_to_sep_2026() -> list[tuple[int, int]]:
+    """Every (year, month) from January 2023 to September 2026, in order."""
+    return [(y, m) for y in range(2023, 2027) for m in range(1, 13)
+            if (y, m) <= (2026, 9)]
+
+
+def test_metric7_reconciles(engine):
+    df = avg_trips_per_day_by_month(engine)
+    months = months_2023_to_sep_2026()
+    assert [(int(y), int(m)) for y, m in zip(df["year"], df["month"])] == months
+
+    # Valid trips per month, whole data range, counted straight from the trip table.
+    sql = f"""
+        SELECT EXTRACT(YEAR FROM pickup_at), EXTRACT(MONTH FROM pickup_at), COUNT(*)
+        FROM trip WHERE {VALID} GROUP BY 1, 2
+    """
+    with engine.connect() as conn:
+        rows = conn.execute(text(sql), {"start": date(2023, 1, 1),
+                                        "end": date(2026, 9, 30)}).all()
+    trips = {(int(y), int(m)): int(n) for y, m, n in rows}
+
+    for row in df.itertuples():
+        y, m = int(row.year), int(row.month)
+        days = calendar.monthrange(y, m)[1]
+        assert int(row.days) == days
+        assert int(row.trips) == trips.get((y, m), 0)
+        assert abs(float(row.avg_trips_per_day) - trips.get((y, m), 0) / days) < 1e-9
+
+
+def test_ac11_45_months_jan_2025_1498(engine):
+    df = avg_trips_per_day_by_month(engine)
+    assert len(df) == 45
+    jan_2025 = df[(df["year"] == 2025) & (df["month"] == 1)].iloc[0]
+    assert round(float(jan_2025["avg_trips_per_day"])) == 1_498

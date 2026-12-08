@@ -202,3 +202,46 @@ def top_zones(
         ORDER BY r."end" = 'Drop-off', r.rank
     """
     return read_sql(engine, sql, {"start": start, "end": end, "trip_type": trip_type})
+
+
+# The whole data range: metric 7 and 8 ignore the period filter (spec AC-12).
+DATA_START = "2023-01-01"
+DATA_END = "2026-09-30"
+
+
+def avg_trips_per_day_by_month(engine: sqlalchemy.Engine) -> pd.DataFrame:
+    """Metric 7: average valid trips per day for each month of the data range.
+
+    Valid trips started in the month divided by the calendar days in the
+    month, January 2023 to September 2026. It takes no period or trip type:
+    screen 3 has no filters. A month with no trips would show 0.
+
+    45 rows in month order, columns: year, month (1-12), days, trips,
+    avg_trips_per_day.
+    """
+    sql = f"""
+        WITH months AS (
+            SELECT CAST(m AS date) AS month_start
+            FROM generate_series(CAST(:start AS date), CAST(:end AS date),
+                                 INTERVAL '1 month') AS m
+        ),
+        counts AS (
+            SELECT CAST(date_trunc('month', t.pickup_at) AS date) AS month_start,
+                   COUNT(*) AS trips
+            FROM trip t
+            WHERE {VALID_TRIP}
+            GROUP BY 1
+        )
+        SELECT CAST(EXTRACT(YEAR FROM m.month_start) AS int) AS year,
+               CAST(EXTRACT(MONTH FROM m.month_start) AS int) AS month,
+               CAST(EXTRACT(DAY FROM m.month_start + INTERVAL '1 month - 1 day')
+                    AS int) AS days,
+               COALESCE(c.trips, 0) AS trips,
+               CAST(COALESCE(c.trips, 0) AS double precision)
+                 / EXTRACT(DAY FROM m.month_start + INTERVAL '1 month - 1 day')
+                 AS avg_trips_per_day
+        FROM months m
+        LEFT JOIN counts c ON c.month_start = m.month_start
+        ORDER BY m.month_start
+    """
+    return read_sql(engine, sql, {"start": DATA_START, "end": DATA_END})
