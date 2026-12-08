@@ -5,6 +5,7 @@ Reconciliation tests check each figure against an independent SQL answer that
 reaches it another way. Acceptance tests check the Issue's AC lines.
 """
 
+import calendar
 from datetime import date
 
 import pandas as pd
@@ -12,9 +13,13 @@ from sqlalchemy import text
 
 from conftest import scalar
 from dashboard.metrics import (
+    avg_trips_per_day_by_month,
     avg_trips_per_slot,
     busiest_quietest_slots,
+    revenue_by_trip_type,
+    revenue_per_trip_and_hour,
     top_pickup_zones_by_band,
+    top_routes,
     top_zones,
 )
 
@@ -200,6 +205,185 @@ def test_ac7_airport_top_pickup_82(engine):
     df = top_zones(engine, START, END, "Airport")
     top_pickup = df[df["end"] == "Pickup"].iloc[0]
     assert (top_pickup["zone_id"], top_pickup["trips"]) == (82, 5_052)
+
+
+# --- Issue #10: metric 6, top routes ------------------------------------------
+
+def route_counts(engine, extra: str = "") -> dict[tuple[int, int], int]:
+    """Valid trips per (pickup, drop-off) zone pair, both zones known, trip table alone."""
+    sql = f"""
+        SELECT pickup_zone_id, dropoff_zone_id, COUNT(*) FROM trip
+        WHERE {VALID} AND {BOTH_KNOWN} {extra}
+        GROUP BY 1, 2
+    """
+    with engine.connect() as conn:
+        rows = conn.execute(text(sql), {"start": START, "end": END}).all()
+    return {(int(p), int(d)): int(n) for p, d, n in rows}
+
+
+def check_top_routes(on_screen: pd.DataFrame, independent: dict) -> None:
+    """The 10 rows are the 10 largest routes; share is of all trips with both zones known."""
+    total = sum(independent.values())
+    assert list(on_screen["rank"]) == list(range(1, 11))
+    assert list(on_screen["trips"]) == sorted(independent.values(), reverse=True)[:10]
+    for row in on_screen.itertuples():
+        route = (int(row.pickup_zone_id), int(row.dropoff_zone_id))
+        assert independent[route] == int(row.trips)
+        assert abs(float(row.share_pct) - 100 * independent[route] / total) < 1e-9
+
+
+def test_metric6_reconciles(engine):
+    df = top_routes(engine, START, END)
+    assert len(df) == 10
+    check_top_routes(df, route_counts(engine))
+
+    # Zone names come from the zone table, looked up one by one.
+    for row in df.itertuples():
+        for zone_id, name in ((row.pickup_zone_id, row.pickup_zone_name),
+                              (row.dropoff_zone_id, row.dropoff_zone_name)):
+            assert name == scalar(engine, "SELECT zone_name FROM zone WHERE zone_id = :z",
+                                  {"z": int(zone_id)})
+
+    # Every other Trip type choice, each rule written out here.
+    for trip_type, extra in TRIP_TYPE_RULES.items():
+        check_top_routes(top_routes(engine, START, END, trip_type),
+                         route_counts(engine, extra))
+
+
+def test_ac10_top_route_74_to_75(engine):
+    top = top_routes(engine, START, END, "All trips").iloc[0]
+    assert (top["pickup_zone_id"], top["dropoff_zone_id"], top["trips"]) == (74, 75, 21_312)
+    assert round(float(top["share_pct"]), 1) == 4.2
+
+
+# --- Issue #12: metric 7, average trips per day by month ----------------------
+
+def months_2023_to_sep_2026() -> list[tuple[int, int]]:
+    """Every (year, month) from January 2023 to September 2026, in order."""
+    return [(y, m) for y in range(2023, 2027) for m in range(1, 13)
+            if (y, m) <= (2026, 9)]
+
+
+def test_metric7_reconciles(engine):
+    df = avg_trips_per_day_by_month(engine)
+    months = months_2023_to_sep_2026()
+    assert [(int(y), int(m)) for y, m in zip(df["year"], df["month"])] == months
+
+    # Valid trips per month, whole data range, counted straight from the trip table.
+    sql = f"""
+        SELECT EXTRACT(YEAR FROM pickup_at), EXTRACT(MONTH FROM pickup_at), COUNT(*)
+        FROM trip WHERE {VALID} GROUP BY 1, 2
+    """
+    with engine.connect() as conn:
+        rows = conn.execute(text(sql), {"start": date(2023, 1, 1),
+                                        "end": date(2026, 9, 30)}).all()
+    trips = {(int(y), int(m)): int(n) for y, m, n in rows}
+
+    for row in df.itertuples():
+        y, m = int(row.year), int(row.month)
+        days = calendar.monthrange(y, m)[1]
+        assert int(row.days) == days
+        assert int(row.trips) == trips.get((y, m), 0)
+        assert abs(float(row.avg_trips_per_day) - trips.get((y, m), 0) / days) < 1e-9
+
+
+def test_ac11_45_months_jan_2025_1498(engine):
+    df = avg_trips_per_day_by_month(engine)
+    assert len(df) == 45
+    jan_2025 = df[(df["year"] == 2025) & (df["month"] == 1)].iloc[0]
+    assert round(float(jan_2025["avg_trips_per_day"])) == 1_498
+
+
+# --- Issue #14: metrics 9 and 10, revenue by trip type ------------------------
+#
+# Independent road: no zone join and no CASE expression. Each trip type is
+# counted on its own with the rules written out in TRIP_TYPE_RULES, and revenue
+# is summed as two separate totals, SUM(total_amount) - SUM(tip_amount).
+
+
+def independent_money(engine, start: date = START, end: date = END) -> dict[str, dict]:
+    """Trips, revenue and trip hours for each trip type, one query per type."""
+    out = {}
+    for trip_type, extra in TRIP_TYPE_RULES.items():
+        sql = f"""
+            SELECT COUNT(*) AS trips,
+                   SUM(total_amount) - SUM(tip_amount) AS revenue,
+                   EXTRACT(EPOCH FROM SUM(dropoff_at - pickup_at)) / 3600 AS hours
+            FROM trip WHERE {VALID} {extra}
+        """
+        with engine.connect() as conn:
+            row = conn.execute(text(sql), {"start": start, "end": end}).one()
+        out[trip_type] = {"trips": int(row.trips), "revenue": float(row.revenue),
+                          "hours": float(row.hours)}
+    return out
+
+
+def _by_type(df: pd.DataFrame) -> dict[str, pd.Series]:
+    assert sorted(df["trip_type"]) == sorted(TRIP_TYPE_RULES), df["trip_type"].tolist()
+    return {r["trip_type"]: r for _, r in df.iterrows()}
+
+
+def test_metric9_reconciles(engine):
+    """Each type's trips and revenue match the independent per-type totals, and
+    each share is its revenue over the three types' revenue."""
+    ind = independent_money(engine)
+    total_revenue = sum(v["revenue"] for v in ind.values())
+    rows = _by_type(revenue_by_trip_type(engine, START, END))
+    for trip_type, v in ind.items():
+        r = rows[trip_type]
+        assert int(r["trips"]) == v["trips"]
+        assert round(float(r["revenue"]), 2) == round(v["revenue"], 2)
+        assert round(float(r["share"]), 6) == round(v["revenue"] / total_revenue, 6)
+
+
+def test_metric10_reconciles(engine):
+    """Revenue per trip and per trip hour match the independent totals divided out."""
+    ind = independent_money(engine)
+    rows = _by_type(revenue_per_trip_and_hour(engine, START, END))
+    for trip_type, v in ind.items():
+        r = rows[trip_type]
+        assert round(float(r["revenue_per_trip"]), 4) == round(v["revenue"] / v["trips"], 4)
+        assert round(float(r["revenue_per_trip_hour"]), 4) == round(v["revenue"] / v["hours"], 4)
+
+
+def test_ac14_revenue_by_trip_type(engine):
+    """AC-14: 12 months -> 502,155 trips in all; trips, revenue and share per type."""
+    df = revenue_by_trip_type(engine, START, END)
+    assert len(df) == 3
+    assert int(df["trips"].sum()) == 502_155
+    rows = _by_type(df)
+    expected = {
+        "Outer boroughs": (208_921, 5_594_540, 49.1),
+        "Within Manhattan": (275_352, 5_026_516, 44.2),
+        "Airport": (17_882, 762_420, 6.7),
+    }
+    for trip_type, (trips, revenue, share_pct) in expected.items():
+        r = rows[trip_type]
+        assert (int(r["trips"]), round(float(r["revenue"])),
+                round(float(r["share"]) * 100, 1)) == (trips, revenue, share_pct), trip_type
+
+
+def test_ac15_2024_trip_counts(engine):
+    """AC-15: 1 Jan to 31 Dec 2024 -> Airport 26,268; Outer boroughs 249,299;
+    Within Manhattan 355,410 trips."""
+    rows = _by_type(revenue_by_trip_type(engine, date(2024, 1, 1), date(2024, 12, 31)))
+    assert {t: int(r["trips"]) for t, r in rows.items()} == {
+        "Airport": 26_268, "Outer boroughs": 249_299, "Within Manhattan": 355_410}
+
+
+def test_ac16_revenue_per_trip_and_hour(engine):
+    """AC-16: 12 months -> revenue per trip $42.64 / $18.25 / $26.78 and per trip
+    hour $119.88 / $81.44 / $74.11 (Airport / Within Manhattan / Outer boroughs)."""
+    rows = _by_type(revenue_per_trip_and_hour(engine, START, END))
+    expected = {
+        "Airport": (42.64, 119.88),
+        "Within Manhattan": (18.25, 81.44),
+        "Outer boroughs": (26.78, 74.11),
+    }
+    for trip_type, (per_trip, per_hour) in expected.items():
+        r = rows[trip_type]
+        assert (round(float(r["revenue_per_trip"]), 2),
+                round(float(r["revenue_per_trip_hour"]), 2)) == (per_trip, per_hour), trip_type
 
 
 # --- Issue #9: metric 5, top pickup zones by day type and time band -----------

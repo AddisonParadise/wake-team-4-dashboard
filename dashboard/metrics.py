@@ -204,6 +204,169 @@ def top_zones(
     return read_sql(engine, sql, {"start": start, "end": end, "trip_type": trip_type})
 
 
+def top_routes(
+    engine: sqlalchemy.Engine,
+    start=DEFAULT_START,
+    end=DEFAULT_END,
+    trip_type: str = "All trips",
+) -> pd.DataFrame:
+    """Metric 6: the 10 most frequent zone-to-zone routes and their share of trips.
+
+    Count of valid trips in the period by (pickup_zone_id, dropoff_zone_id),
+    both zones known (not 264 Unknown or 265 Outside of NYC). Share is route
+    trips divided by all valid trips with both zones known in the period (of
+    the chosen trip type), times 100.
+
+    10 rows, columns: rank (1-10, 1 = most trips), pickup_zone_id,
+    pickup_zone_name, dropoff_zone_id, dropoff_zone_name, trips, share_pct.
+    """
+    joins, where = trip_filter(trip_type)
+    sql = f"""
+        WITH routes AS (
+            SELECT t.pickup_zone_id, t.dropoff_zone_id, COUNT(*) AS trips
+            FROM trip t {joins}
+            WHERE {where}
+              AND t.pickup_zone_id NOT IN (264, 265)
+              AND t.dropoff_zone_id NOT IN (264, 265)
+            GROUP BY 1, 2
+        ),
+        ranked AS (   -- ties broken by zone IDs, so the order is stable
+            SELECT pickup_zone_id, dropoff_zone_id, trips,
+                   100.0 * trips / SUM(trips) OVER () AS share_pct,
+                   ROW_NUMBER() OVER (ORDER BY trips DESC, pickup_zone_id,
+                                      dropoff_zone_id) AS rank
+            FROM routes
+        )
+        SELECT r.rank, r.pickup_zone_id, pz.zone_name AS pickup_zone_name,
+               r.dropoff_zone_id, dz.zone_name AS dropoff_zone_name,
+               r.trips, CAST(r.share_pct AS double precision) AS share_pct
+        FROM ranked r
+        JOIN zone pz ON pz.zone_id = r.pickup_zone_id
+        JOIN zone dz ON dz.zone_id = r.dropoff_zone_id
+        WHERE r.rank <= 10
+        ORDER BY r.rank
+    """
+    return read_sql(engine, sql, {"start": start, "end": end, "trip_type": trip_type})
+
+
+# The whole data range: metric 7 and 8 ignore the period filter (spec AC-12).
+DATA_START = "2023-01-01"
+DATA_END = "2026-09-30"
+
+
+def avg_trips_per_day_by_month(engine: sqlalchemy.Engine) -> pd.DataFrame:
+    """Metric 7: average valid trips per day for each month of the data range.
+
+    Valid trips started in the month divided by the calendar days in the
+    month, January 2023 to September 2026. It takes no period or trip type:
+    screen 3 has no filters. A month with no trips would show 0.
+
+    45 rows in month order, columns: year, month (1-12), days, trips,
+    avg_trips_per_day.
+    """
+    sql = f"""
+        WITH months AS (
+            SELECT CAST(m AS date) AS month_start
+            FROM generate_series(CAST(:start AS date), CAST(:end AS date),
+                                 INTERVAL '1 month') AS m
+        ),
+        counts AS (
+            SELECT CAST(date_trunc('month', t.pickup_at) AS date) AS month_start,
+                   COUNT(*) AS trips
+            FROM trip t
+            WHERE {VALID_TRIP}
+            GROUP BY 1
+        )
+        SELECT CAST(EXTRACT(YEAR FROM m.month_start) AS int) AS year,
+               CAST(EXTRACT(MONTH FROM m.month_start) AS int) AS month,
+               CAST(EXTRACT(DAY FROM m.month_start + INTERVAL '1 month - 1 day')
+                    AS int) AS days,
+               COALESCE(c.trips, 0) AS trips,
+               CAST(COALESCE(c.trips, 0) AS double precision)
+                 / EXTRACT(DAY FROM m.month_start + INTERVAL '1 month - 1 day')
+                 AS avg_trips_per_day
+        FROM months m
+        LEFT JOIN counts c ON c.month_start = m.month_start
+        ORDER BY m.month_start
+    """
+    return read_sql(engine, sql, {"start": DATA_START, "end": DATA_END})
+
+
+# --- Screen 4: money by trip type (Issue #14) ----------------------------------
+#
+# Valid trips in the period with both zones known, one row per trip, tagged
+# with its trip type, its revenue (everything paid except tips, which are
+# never recorded for cash) and its length in hours. Needs :start and :end.
+
+TYPED_TRIPS = f"""
+    SELECT {TRIP_TYPE_CASE} AS trip_type,
+           t.total_amount - t.tip_amount AS revenue,
+           EXTRACT(EPOCH FROM t.dropoff_at - t.pickup_at) / 3600 AS hours
+    FROM trip t
+    JOIN zone pz ON pz.zone_id = t.pickup_zone_id
+    JOIN zone dz ON dz.zone_id = t.dropoff_zone_id
+    WHERE {VALID_TRIP}
+      AND t.pickup_zone_id NOT IN (264, 265)
+      AND t.dropoff_zone_id NOT IN (264, 265)
+"""
+
+
+def revenue_by_trip_type(
+    engine: sqlalchemy.Engine,
+    start=DEFAULT_START,
+    end=DEFAULT_END,
+) -> pd.DataFrame:
+    """Metric 9: trips, revenue and share of revenue for each trip type.
+
+    Valid trips in the period with both zones known (not 264 or 265), grouped
+    by trip type (Airport, Within Manhattan, Outer boroughs). Revenue is
+    total_amount - tip_amount. Share is the type's revenue divided by the
+    revenue of all three types, as a fraction (0.491 = 49.1%).
+
+    3 rows, ordered by revenue, largest first. Columns: trip_type, trips,
+    revenue (unrounded), share (unrounded fraction).
+    """
+    sql = f"""
+        WITH typed AS ({TYPED_TRIPS})
+        SELECT trip_type,
+               COUNT(*) AS trips,
+               SUM(revenue)::float AS revenue,
+               (SUM(revenue) / SUM(SUM(revenue)) OVER ())::float AS share
+        FROM typed
+        GROUP BY trip_type
+        ORDER BY revenue DESC
+    """
+    return read_sql(engine, sql, {"start": start, "end": end})
+
+
+def revenue_per_trip_and_hour(
+    engine: sqlalchemy.Engine,
+    start=DEFAULT_START,
+    end=DEFAULT_END,
+) -> pd.DataFrame:
+    """Metric 10: revenue per trip and per trip hour for each trip type.
+
+    Same trips as metric 9. Revenue per trip = total revenue / trip count;
+    revenue per trip hour = total revenue / total trip hours, where trip hours
+    are (dropoff_at - pickup_at) in hours.
+
+    3 rows, ordered by revenue per trip hour, largest first. Columns:
+    trip_type, revenue_per_trip, revenue_per_trip_hour (both unrounded).
+    """
+    sql = f"""
+        WITH typed AS ({TYPED_TRIPS})
+        SELECT trip_type,
+               (SUM(revenue) / COUNT(*))::float AS revenue_per_trip,
+               (SUM(revenue) / SUM(hours))::float AS revenue_per_trip_hour
+        FROM typed
+        GROUP BY trip_type
+        ORDER BY revenue_per_trip_hour DESC
+    """
+    return read_sql(engine, sql, {"start": start, "end": end})
+
+
+# --- Screen 2: question 5 (Issue #9) -----------------------------------------
+
 # Day types and time bands from spec.md. Days use ISO numbering
 # (1 = Monday ... 7 = Sunday); bands are by pickup hour.
 DAY_TYPE_DOWS = {"Weekday": (1, 2, 3, 4, 5), "Weekend": (6, 7)}
