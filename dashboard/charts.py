@@ -78,9 +78,11 @@ def kpi_row(tiles: list[dict]) -> None:
     "delta_kind": "points" writes a change in a share as percentage points
     (0.04 -> "+4.0 pts"), since 45.1% to 49.1% is not a 4.0% rise.
     "unit" is written after the value and the change (" mph").
+    "note" takes the place of the change, in gray with no arrow, for a value
+    that is already a comparison ("vs same weekday").
     """
     for column, tile in zip(st.columns(len(tiles)), tiles):
-        delta = None
+        delta = tile.get("note")
         if tile.get("delta") is not None:
             sign = "+" if float(tile["delta"]) >= 0 else "-"
             if tile.get("delta_kind") == "points":
@@ -93,7 +95,8 @@ def kpi_row(tiles: list[dict]) -> None:
                 delta += f" {tile['versus']}"
         column.metric(
             tile["label"], fmt(tile["value"], tile["kind"]) + tile.get("unit", ""), delta,
-            delta_color="off" if tile.get("neutral") else "normal",
+            delta_color="off" if tile.get("neutral") or tile.get("note") else "normal",
+            delta_arrow="off" if tile.get("note") else "auto",
         )
 
 

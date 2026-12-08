@@ -7,6 +7,7 @@ Rule for a public app on a shared login: no box where a viewer can type SQL.
 Filters (dropdowns, sliders, dates) pass values to the queries as parameters.
 """
 
+import calendar
 import json
 from pathlib import Path
 
@@ -303,6 +304,80 @@ def where_routes(filters: tuple, trip_type: str, about: str) -> None:
     table(rows, {"Trips": NUMBER(format="localized"), "Share": NUMBER(format="%.1f%%")})
 
 
+# ---- Screen 3: Seasons ------------------------------------------------------
+
+
+def points(pct: float) -> str:
+    """A percentage stored in points, as metric 8 is (-61.6), written the house way."""
+    return charts.fmt(pct / 100, "percent")
+
+
+def seasons() -> None:
+    st.sidebar.caption("Filters: none. Always "
+                       f"{period_words(metrics.DATA_START, metrics.DATA_END)}.")
+    months = load("avg_trips_per_day_by_month")
+    holidays = load("holiday_effect")
+    tiles = load("seasons_tiles", months=months, holidays=holidays).set_index("tile")
+    so_far = tiles.loc["2026 trips per day"]
+    busiest = tiles.loc["Busiest month of 2025"]
+    drop = tiles.loc["Biggest holiday drop of 2025"]
+
+    seasons_summary(so_far, busiest, drop)
+    seasons_months(months, busiest)
+    seasons_holidays(holidays, drop)
+
+
+def seasons_summary(so_far: pd.Series, busiest: pd.Series, drop: pd.Series) -> None:
+    """The opening sentence and the three tiles."""
+    growth = so_far["value"] / so_far["compared_with"] - 1
+    direction = "above" if growth >= 0 else "below"
+    charts.takeaway(
+        f"2026 is running at {charts.fmt(so_far['value'], 'count')} trips a day, "
+        f"{charts.fmt(abs(growth), 'percent')} {direction} the same months of 2025; the "
+        f"biggest holiday drop of 2025 was {drop['name']}, at "
+        f"{points(abs(drop['value']))}."
+    )
+    charts.kpi_row([
+        {"label": "2026 trips per day", "value": so_far["value"], "kind": "count",
+         "delta": change(so_far["value"], so_far["compared_with"]),
+         "versus": "vs same months 2025"},
+        {"label": f"Busiest month of 2025: {busiest['name']}", "value": busiest["value"],
+         "kind": "count", "delta": change(busiest["value"], busiest["compared_with"]),
+         "versus": "vs 2025 average", "neutral": True},
+        # The drop is itself a comparison, so the note says with what.
+        {"label": f"Biggest holiday drop of 2025: {drop['name']}",
+         "value": drop["value"] / 100, "kind": "percent", "note": "vs same weekday"},
+    ])
+
+
+def seasons_months(months: pd.DataFrame, busiest: pd.Series) -> None:
+    """Question 7: average trips per day by month, one line per year."""
+    charts.headline(
+        f"{busiest['name']} is the busiest month of 2025, at "
+        f"{charts.fmt(busiest['value'], 'count')} trips a day",
+        f"Average trips per day by month | Jan 2023 - Sep 2026 ({len(months)} months)",
+    )
+    lines = months.assign(
+        year=months["year"].astype(str),
+        month=months["month"].map(lambda month: calendar.month_abbr[month]),
+    )
+    charts.show(charts.compare_lines(lines, "month", "avg_trips_per_day", "year", "2025",
+                                     mark_peaks=("2025",)))
+
+
+def seasons_holidays(holidays: pd.DataFrame, drop: pd.Series) -> None:
+    """Question 8: each holiday against the same weekday that month, by year."""
+    charts.headline(
+        f"{drop['name']} 2025 cut trips by {points(abs(drop['value']))}",
+        "Trips against the same weekday that month | blank = not yet in the data",
+    )
+    by_year = holidays.assign(year=pd.to_datetime(holidays["holiday_date"]).dt.year.astype(str))
+    grid = by_year.pivot(index="holiday", columns="year", values="pct_diff")
+    grid = grid.loc[holidays["holiday"].unique()]  # calendar order, not A to Z
+    rows = grid.map(lambda pct: "" if pd.isna(pct) else points(pct))
+    table(rows.rename_axis("Holiday").reset_index(), {})
+
+
 # ---- Screen 4: Money --------------------------------------------------------
 
 
@@ -408,6 +483,6 @@ def money_by_band(filters: tuple, about: str) -> None:
 # ---- The sidebar ------------------------------------------------------------
 
 # Every screen built so far, in design.md's order: When, Where, Seasons, Money.
-SCREENS = {"When": when, "Where": where, "Money": money}
+SCREENS = {"When": when, "Where": where, "Seasons": seasons, "Money": money}
 
 SCREENS[st.sidebar.radio("Screens", list(SCREENS))]()
