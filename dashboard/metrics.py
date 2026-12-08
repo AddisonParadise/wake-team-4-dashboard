@@ -43,6 +43,12 @@ TRIP_TYPES = ("All trips", "Airport", "Within Manhattan", "Outer boroughs")
 DAY_NAMES = {1: "Monday", 2: "Tuesday", 3: "Wednesday", 4: "Thursday",
              5: "Friday", 6: "Saturday", 7: "Sunday"}
 
+
+def clock(hour: int) -> str:
+    """An hour as the reader says it: 0 is "12am", 17 is "5pm"."""
+    return f"{hour % 12 or 12}{'am' if hour < 12 else 'pm'}"
+
+
 # A valid trip in the period. Needs :start and :end; the end date is inclusive.
 VALID_TRIP = """
     t.total_amount > 0
@@ -139,13 +145,17 @@ def busiest_quietest_slots(
     start=DEFAULT_START,
     end=DEFAULT_END,
     trip_type: str = "All trips",
+    *,
+    slots: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Metric 2: metric 1 ranked, the 10 busiest and the 10 quietest slots.
 
     20 rows, columns: list ("Busiest" or "Quietest"), rank (1-10, 1 = most
-    extreme), dow, day, hour, avg_trips.
+    extreme), dow, day, hour, avg_trips. Pass slots (metric 1 for the same
+    filters) if it is already loaded, to save running its query again.
     """
-    slots = avg_trips_per_slot(engine, start, end, trip_type)
+    if slots is None:
+        slots = avg_trips_per_slot(engine, start, end, trip_type)
 
     def ranked_list(name: str, top10: pd.DataFrame) -> pd.DataFrame:
         return top10.assign(list=name, rank=range(1, 11))[
@@ -251,6 +261,78 @@ def weekday_weekend_curve(
     peak_rows = df.groupby("day_type")["avg_trips"].idxmax()
     df["is_peak"] = df.index.isin(peak_rows)
     return df
+
+
+def when_tiles(
+    engine: sqlalchemy.Engine,
+    start=DEFAULT_START,
+    end=DEFAULT_END,
+    trip_type: str = "All trips",
+    *,
+    slots: pd.DataFrame | None = None,
+    curve: pd.DataFrame | None = None,
+    speeds: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """Screen 1's tiles: the busiest, quietest and slowest slots, and the weekday peak.
+
+    4 rows, columns: tile ("Busiest slot", "Quietest slot", "Weekday peak",
+    "Slowest slot", in that order), name ("Thu 5pm", or just "5pm" for the
+    weekday peak), value (average trips per hour; miles per hour for the
+    slowest slot), compared_with. The busiest and quietest slots compare with
+    the plain average of the period's slots; the weekday peak with the weekend
+    peak (metric 3); the slowest slot with the average speed (total miles /
+    total trip hours over speed trips). Values are unrounded. No rows when the period has no trips.
+    A period with no weekday, or no moving trip, leaves out that tile's row.
+
+    Pass slots, curve and speeds (metrics 1, 3 and 14 for the same filters) if
+    they are already loaded, to save running their queries again.
+    """
+    filters = (start, end, trip_type)
+    if slots is None:
+        slots = avg_trips_per_slot(engine, *filters)
+    if slots["avg_trips"].sum() == 0:
+        return pd.DataFrame(columns=["tile", "name", "value", "compared_with"])
+    average_slot = slots["avg_trips"].mean()
+
+    def slot_name(slot) -> str:
+        return f"{slot['day'][:3]} {clock(slot['hour'])}"
+
+    rows = []
+    for tile, row in (("Busiest slot", slots["avg_trips"].idxmax()),
+                      ("Quietest slot", slots["avg_trips"].idxmin())):
+        slot = slots.loc[row]
+        rows.append((tile, slot_name(slot), slot["avg_trips"], average_slot))
+
+    # A short period may hold no weekday (no tile) or no weekend (no comparison).
+    if curve is None:
+        curve = weekday_weekend_curve(engine, *filters)
+    peaks = curve[curve["is_peak"]].set_index("day_type")
+    if "Weekday" in peaks.index:
+        peak = peaks.loc["Weekday"]
+        weekend_peak = peaks["avg_trips"].get("Weekend")
+        rows.append(("Weekday peak", clock(peak["hour"]), peak["avg_trips"], weekend_peak))
+
+    if speeds is None:
+        speeds = avg_speed_per_slot(engine, *filters)
+    speeds = speeds.dropna(subset=["speed_mph"])
+    if not speeds.empty:
+        slowest = speeds.loc[speeds["speed_mph"].idxmin()]
+        rows.append(("Slowest slot", slot_name(slowest), slowest["speed_mph"],
+                     average_speed(engine, *filters)))
+    return pd.DataFrame(rows, columns=["tile", "name", "value", "compared_with"])
+
+
+def average_speed(engine: sqlalchemy.Engine, start, end, trip_type: str) -> float:
+    """Average speed (mph) over the period: all speed trips' miles / trip hours."""
+    joins, where = trip_filter(trip_type)
+    sql = f"""
+        SELECT (SUM(t.distance_miles)
+                / (EXTRACT(EPOCH FROM SUM(t.dropoff_at - t.pickup_at)) / 3600))::float AS mph
+        FROM trip t {joins}
+        WHERE {where} AND t.distance_miles > 0
+    """
+    params = {"start": start, "end": end, "trip_type": trip_type}
+    return read_sql(engine, sql, params)["mph"].iloc[0]
 
 
 # --- Screen 2: where (Issue #8) ------------------------------------------------
