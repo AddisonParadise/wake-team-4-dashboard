@@ -13,7 +13,8 @@ from sqlalchemy import text
 
 from conftest import scalar
 from dashboard.metrics import (avg_trips_per_day_by_month, avg_trips_per_slot,
-                               busiest_quietest_slots, top_routes, top_zones)
+                               busiest_quietest_slots, top_routes, top_zones,
+                               weekday_weekend_curve)
 
 START, END = date(2025, 10, 1), date(2026, 9, 30)  # spec: default 12-month period
 
@@ -284,3 +285,57 @@ def test_ac11_45_months_jan_2025_1498(engine):
     assert len(df) == 45
     jan_2025 = df[(df["year"] == 2025) & (df["month"] == 1)].iloc[0]
     assert round(float(jan_2025["avg_trips_per_day"])) == 1_498
+
+
+# --- Issue #6: metric 3, weekday vs weekend hourly curve ----------------------
+
+
+def independent_day_type_hours(engine, extra: str = "") -> dict[tuple[str, int], float]:
+    """Metric 3 by another road: counts per (day type, hour) straight from the
+    trip table, divided by weekday and weekend dates counted in Python."""
+    sql = f"""
+        SELECT CASE WHEN EXTRACT(DOW FROM pickup_at) IN (0, 6)
+                    THEN 'Weekend' ELSE 'Weekday' END,
+               EXTRACT(HOUR FROM pickup_at)::int, COUNT(*)
+        FROM trip WHERE {VALID} {extra}
+        GROUP BY 1, 2
+    """
+    with engine.connect() as conn:
+        rows = conn.execute(text(sql), {"start": START, "end": END}).all()
+    n = dates_per_weekday(START, END)
+    dates = {"Weekday": sum(n[d] for d in range(1, 6)),
+             "Weekend": n[6] + n[7]}
+    return {(t, int(h)): int(c) / dates[t] for t, h, c in rows}
+
+
+def check_curve(on_screen: pd.DataFrame, independent: dict) -> None:
+    """All 48 hours match the independent averages; hours with no trips show 0."""
+    assert len(on_screen) == 48
+    assert list(on_screen["day_type"]) == ["Weekday"] * 24 + ["Weekend"] * 24
+    assert list(on_screen["hour"]) == list(range(24)) * 2
+    for row in on_screen.itertuples():
+        expected = independent.get((row.day_type, int(row.hour)), 0.0)
+        assert abs(float(row.avg_trips) - expected) < 1e-9, (row.day_type, row.hour)
+
+
+def test_metric3_reconciles(engine):
+    check_curve(weekday_weekend_curve(engine, START, END, "All trips"),
+                independent_day_type_hours(engine))
+    # Every other Trip type choice, each rule written out here.
+    for trip_type, extra in TRIP_TYPE_RULES.items():
+        check_curve(weekday_weekend_curve(engine, START, END, trip_type),
+                    independent_day_type_hours(engine, extra))
+
+
+def test_ac5_weekday_peak_5pm_weekend_peak_4pm(engine):
+    """AC-5: All trips, 12 months -> weekday peaks at 5pm (122.1),
+    weekend peaks at 4pm (81.2)."""
+    df = weekday_weekend_curve(engine, START, END, "All trips")
+    peaks = df[df["is_peak"]]
+    assert list(peaks["day_type"]) == ["Weekday", "Weekend"]
+    weekday, weekend = peaks.iloc[0], peaks.iloc[1]
+    assert (int(weekday["hour"]), round(float(weekday["avg_trips"]), 1)) == (17, 122.1)
+    assert (int(weekend["hour"]), round(float(weekend["avg_trips"]), 1)) == (16, 81.2)
+    # The flagged peak really is the highest hour of each curve.
+    for day_type, row in (("Weekday", weekday), ("Weekend", weekend)):
+        assert row["avg_trips"] == df[df["day_type"] == day_type]["avg_trips"].max()

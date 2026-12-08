@@ -155,7 +155,26 @@ def busiest_quietest_slots(
     )
 
 
-# --- Screen 2: where (Issue #8) ------------------------------------------------
+def weekday_weekend_curve(
+    engine: sqlalchemy.Engine,
+    start=DEFAULT_START,
+    end=DEFAULT_END,
+    trip_type: str = "All trips",
+) -> pd.DataFrame:
+    """Metric 3: average trips per hour on a weekday vs a weekend day, and each peak.
+
+    Valid trips started in the hour on weekdays (Mon-Fri), or on weekends
+    (Sat-Sun), divided by the number of weekday (or weekend) dates in the
+    period. Peak hour = the hour with the highest value in each day type.
+
+    48 rows, columns: day_type ("Weekday" or "Weekend"), hour (0-23),
+    avg_trips (unrounded), is_peak (True on exactly one row per day type).
+    Weekday rows first, each in hour order.
+    """
+    raise NotImplementedError("Issue #6")
+
+
+# --- Screen 2: where (Issue #8)------------------------------------------------
 
 
 def top_zones(
