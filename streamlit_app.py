@@ -78,6 +78,15 @@ def date_range(screen: str) -> tuple[date, date]:
     return picked[0], picked[1]
 
 
+def trip_type(screen: str) -> str:
+    """The sidebar's Trip type dropdown on one screen (1 or 2), under Date range.
+
+    spec.md: opens on All trips; each screen keeps its own choice (its own key),
+    because changing a filter changes only the screen it sits on.
+    """
+    return st.sidebar.selectbox("Trip type", metrics.TRIP_TYPES, key=f"trip_type_{screen}")
+
+
 def change(value, compared_with) -> float | None:
     """A tile's change against its comparison; none when there is nothing to compare."""
     return None if pd.isna(compared_with) else value - compared_with
@@ -88,9 +97,9 @@ def change(value, compared_with) -> float | None:
 
 def when() -> None:
     start, end = date_range("when")
-    trip_type = "All trips"  # Issue #21 turns this into a control.
-    filters = (start, end, trip_type)
-    about = f"{period_words(start, end)} | {trip_type}"
+    chosen = trip_type("when")
+    filters = (start, end, chosen)
+    about = f"{period_words(start, end)} | {chosen}"
 
     slots = load("avg_trips_per_slot", *filters)
     tiles = load("when_tiles", *filters, slots=slots,
@@ -203,15 +212,15 @@ MERGED_AREAS = {56: "Corona (zones 56 and 57)",
 
 def where() -> None:
     start, end = date_range("where")
-    trip_type = "All trips"  # Issue #21 turns this into a control.
-    filters = (start, end, trip_type)
-    about = f"{period_words(start, end)} | {trip_type}"
+    chosen = trip_type("where")
+    filters = (start, end, chosen)
+    about = f"{period_words(start, end)} | {chosen}"
 
     where_summary(filters)
     where_map(filters, about)
     where_top_zones(filters, about)
     where_by_band(filters, about)
-    where_routes(filters, trip_type, about)
+    where_routes(filters, chosen, about)
 
 
 def zone_labels(zones: pd.DataFrame) -> pd.Series:

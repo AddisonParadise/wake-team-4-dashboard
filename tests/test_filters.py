@@ -8,14 +8,17 @@ dashboard/metrics.py).
 """
 
 import json
+import math
 from datetime import date
 
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from test_metrics import TRIP_TYPE_RULES, area_counts, band_pickup_counts, day_type_dates
-from test_screens import (APP, count_trips, has_headline, headlines, number, numbers,
-                          open_screen, open_where, screen3, table, table_with, traces)
+from test_metrics import (TRIP_TYPE_RULES, area_counts, band_pickup_counts, day_type_dates,
+                          independent_slots_by_type, independent_speeds, zone_counts)
+from test_screens import (APP, bars, biggest, count_trips, grid, has_headline, headlines,
+                          heat_maps, number, numbers, open_screen, open_where, screen3,
+                          slot_name, table, table_with, traces)
 
 Q5_COLUMNS = ["Zone", "Borough", "Trips per day"]
 ROUTE_COLUMNS = ["From", "To", "Trips", "Share"]
@@ -218,7 +221,7 @@ def test_ac3_date_picker_limits():
 
 
 def test_ac12_screen3_ignores_filters():
-    """AC-12, date range half: the Trip type half joins when #21 adds that filter."""
+    """AC-12, date range half (the Trip type half is test_ac12_screen3_ignores_trip_type)."""
     untouched = seasons_figures(screen3())
 
     at = open_screen("When")
@@ -266,3 +269,115 @@ def test_date_range_changes_only_its_own_screen():
         assert tuple(date_picker(at).value) == default, f"{screen} took When's range"
         assert any("1 Oct 2025 - 30 Sep 2026" in c.value for c in at.caption), screen
         assert not any("1 Jan 2024" in c.value for c in at.caption), screen
+
+
+# --- Issue #21: the Trip type dropdown on screens 1 and 2 ------------------------
+#
+# spec.md screens: screens 1 and 2 have a Trip type filter (All trips, Airport,
+# Within Manhattan, Outer boroughs; default All trips); screens 3 and 4 do not.
+# design.md draws it in the sidebar under Date range. Figures are checked against
+# independent counts in test_metrics.py that write the trip-type rule out
+# themselves (TRIP_TYPE_RULES) and never call dashboard/metrics.py.
+
+TRIP_TYPES = ["All trips", "Airport", "Within Manhattan", "Outer boroughs"]
+
+
+def trip_type(at):
+    found = [s for s in at.sidebar.selectbox if s.label == "Trip type"]
+    assert found, "The sidebar has no Trip type dropdown yet"
+    return found[0]
+
+
+def choose_trip_type(at, choice: str):
+    picker = trip_type(at)
+    assert list(picker.options) == TRIP_TYPES
+    assert picker.value == "All trips"  # spec.md: the screen opens on All trips
+    picker.set_value(choice).run()
+    assert not at.exception, at.exception
+    return at
+
+
+def is_blank(value) -> bool:
+    return value is None or (isinstance(value, float) and math.isnan(value))
+
+
+def test_ac2_airport_filter_screen1(engine):
+    at = choose_trip_type(open_screen("When"), "Airport")
+    on_screen = grid(heat_maps(at)[0])
+
+    # AC-2: Thursday 5pm shows 10.8 and is the busiest slot.
+    assert round(on_screen[4, 17], 1) == 10.8
+    busiest = max(on_screen.values())
+    assert on_screen[4, 17] == busiest
+    assert list(on_screen.values()).count(busiest) == 1
+    assert has_headline(at, "Thursday 5pm", "10.8")
+    assert any("1 Oct 2025 - 30 Sep 2026 | Airport" in c.value for c in at.caption)
+
+    # Reconciliation: every slot equals the independent Airport average (0 if none).
+    rows = independent_slots_by_type(engine, "Airport")
+    independent = {(int(r.dow), int(r.hour)): float(r.avg_trips) for r in rows.itertuples()}
+    for slot, value in on_screen.items():
+        assert value == pytest.approx(independent.get(slot, 0.0)), slot_name(slot)
+
+
+def test_ac22_airport_speed_blank_slot_on_screen(engine):
+    at = choose_trip_type(open_screen("When"), "Airport")
+    on_screen = grid(heat_maps(at)[1])
+
+    # AC-22: Thursday 5pm shows 16.3 mph.
+    assert round(on_screen[4, 17], 1) == 16.3
+
+    # AC-22: the one slot with no airport trips is blank, never 0.
+    independent = independent_speeds(engine, TRIP_TYPE_RULES["Airport"])
+    empty = [slot for slot in on_screen if slot not in independent]
+    assert len(empty) == 1, f"expected one slot with no airport trips, got {empty}"
+    assert is_blank(on_screen[empty[0]]), f"{slot_name(empty[0])} shows {on_screen[empty[0]]}"
+    assert 0 not in on_screen.values()
+
+    # Reconciliation: every other slot equals the independent miles / hours.
+    for slot, mph in independent.items():
+        assert on_screen[slot] == pytest.approx(mph), slot_name(slot)
+
+
+def test_ac7_airport_filter_screen2(where_app, engine):
+    at = choose_trip_type(where_app, "Airport")
+    open_where(at)
+    pickups, dropoffs = (bars(t) for t in traces(at, "bar"))
+
+    # AC-7: the top pickup zone is zone 82, with 5,052 trips.
+    label, trips = pickups[0]
+    assert "Elmhurst" in label and trips == 5_052
+    assert any("1 Oct 2025 - 30 Sep 2026 | Airport" in c.value for c in at.caption)
+
+    # Reconciliation: both sets of ten bars equal independent Airport counts.
+    rule = TRIP_TYPE_RULES["Airport"]
+    assert [n for _, n in pickups] == biggest(zone_counts(engine, "pickup_zone_id", rule))
+    assert [n for _, n in dropoffs] == biggest(zone_counts(engine, "dropoff_zone_id", rule))
+
+
+def test_ac12_screen3_ignores_trip_type():
+    """AC-12, Trip type half: a trip type chosen on screen 1 or 2 leaves screen 3 alone."""
+    untouched = seasons_figures(screen3())
+
+    at = open_screen("When")
+    for screen in ("When", "Where"):
+        go_to(at, screen)
+        trip_type(at).set_value("Airport").run()
+        assert not at.exception, at.exception
+
+        go_to(at, "Seasons")
+        assert not at.sidebar.selectbox, "Screen 3 shows a filter dropdown"
+        assert seasons_figures(at) == untouched, f"Seasons changed after Airport on {screen}"
+
+
+def test_trip_type_changes_only_its_own_screen():
+    """spec.md: "Changing a filter changes only the screen it sits on." Airport on
+    screen 1 leaves screen 2 on All trips; screen 4 has no Trip type filter."""
+    at = choose_trip_type(open_screen("When"), "Airport")
+
+    go_to(at, "Where")
+    assert trip_type(at).value == "All trips", "Where took When's trip type"
+    assert not any("| Airport" in c.value for c in at.caption)
+
+    go_to(at, "Money")
+    assert not [s for s in at.sidebar.selectbox if s.label == "Trip type"]
