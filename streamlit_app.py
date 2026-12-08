@@ -344,9 +344,9 @@ def seasons_summary(so_far: pd.Series, busiest: pd.Series, drop: pd.Series) -> N
         {"label": f"Busiest month of 2025: {busiest['name']}", "value": busiest["value"],
          "kind": "count", "delta": change(busiest["value"], busiest["compared_with"]),
          "versus": "vs 2025 average", "neutral": True},
-        # The drop is itself a comparison, so the label says with what.
-        {"label": f"Biggest holiday drop of 2025: {drop['name']}, vs same weekday",
-         "value": drop["value"] / 100, "kind": "percent"},
+        # The drop is itself a comparison, so the note says with what.
+        {"label": f"Biggest holiday drop of 2025: {drop['name']}",
+         "value": drop["value"] / 100, "kind": "percent", "note": "vs same weekday"},
     ])
 
 
