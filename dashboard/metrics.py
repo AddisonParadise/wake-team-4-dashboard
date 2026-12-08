@@ -500,6 +500,22 @@ def avg_trips_per_day_by_month(engine: sqlalchemy.Engine) -> pd.DataFrame:
     return read_sql(engine, sql, {"start": DATA_START, "end": DATA_END})
 
 
+def holiday_effect(engine: sqlalchemy.Engine) -> pd.DataFrame:
+    """Metric 8: how each major holiday's trips compare with a normal same weekday.
+
+    For every holiday in the data range (New Year's Day, Memorial Day,
+    Independence Day, Labor Day, Thanksgiving, Christmas, on the actual date):
+    (valid trips on the holiday - average valid trips on the other calendar
+    dates with the same day of week in the same month and year) / that
+    average * 100. Whole data range; no period or trip type (screen 3 has no
+    filters). 22 rows, Jan 2023 to Sep 2026, in date order.
+
+    Columns: holiday (name), holiday_date, weekday (e.g. 'Friday'), trips,
+    comparison_avg, pct_diff.
+    """
+    raise NotImplementedError("Issue #13")
+
+
 # --- Screen 4: money by trip type (Issue #14) ----------------------------------
 #
 # Valid trips in the period with both zones known, one row per trip, tagged
