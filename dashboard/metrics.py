@@ -475,3 +475,79 @@ def revenue_per_trip_and_hour(
         ORDER BY revenue_per_trip_hour DESC
     """
     return read_sql(engine, sql, {"start": start, "end": end})
+
+
+# --- Screen 2: question 5 (Issue #9) -----------------------------------------
+
+# Day types and time bands from spec.md. Days use ISO numbering
+# (1 = Monday ... 7 = Sunday); bands are by pickup hour.
+DAY_TYPE_DOWS = {"Weekday": (1, 2, 3, 4, 5), "Weekend": (6, 7)}
+TIME_BAND_HOURS = {
+    "6-10am": (6, 7, 8, 9),
+    "10am-4pm": (10, 11, 12, 13, 14, 15),
+    "4-8pm": (16, 17, 18, 19),
+    "8pm-6am": (20, 21, 22, 23, 0, 1, 2, 3, 4, 5),
+}
+
+
+def top_pickup_zones_by_band(
+    engine: sqlalchemy.Engine,
+    start=DEFAULT_START,
+    end=DEFAULT_END,
+    trip_type: str = "All trips",
+    day_type: str = "Weekday",
+    time_band: str = "4-8pm",
+) -> pd.DataFrame:
+    """Metric 5: the 10 busiest pickup zones for one day type and time band.
+
+    Valid trips in the period whose pickup falls on the chosen day type
+    ("Weekday" = Monday to Friday, "Weekend" = Saturday and Sunday) and in the
+    chosen time band by pickup hour ("6-10am" = hours 6-9, "10am-4pm" = 10-15,
+    "4-8pm" = 16-19, "8pm-6am" = 20-23 and 0-5), counted by pickup_zone_id
+    (grouped by zone ID, never by name). The pickup zone must be known (not
+    264 Unknown or 265 Outside of NYC); a trip type other than "All trips"
+    also needs both zones known, as trip_filter does. Average trips per day =
+    that count / the number of dates of that day type in the period.
+
+    10 rows, columns: rank (1-10, 1 = most trips, ties broken by zone ID),
+    zone_id, zone_name, borough, trips, avg_trips. Ordered by rank.
+    """
+    if day_type not in DAY_TYPE_DOWS:
+        raise ValueError(f"Unknown day type: {day_type!r}")
+    if time_band not in TIME_BAND_HOURS:
+        raise ValueError(f"Unknown time band: {time_band!r}")
+    joins, where = trip_filter(trip_type)
+    sql = f"""
+        WITH n_dates AS (   -- dates of the chosen day type in the period
+            SELECT COUNT(*) AS n
+            FROM generate_series(CAST(:start AS date), CAST(:end AS date),
+                                 INTERVAL '1 day') AS d
+            WHERE EXTRACT(ISODOW FROM d)::int = ANY(:dows)
+        ),
+        counts AS (         -- the pickup zone must be known
+            SELECT t.pickup_zone_id AS zone_id, COUNT(*) AS trips
+            FROM trip t {joins}
+            WHERE {where}
+              AND t.pickup_zone_id NOT IN (264, 265)
+              AND EXTRACT(ISODOW FROM t.pickup_at)::int = ANY(:dows)
+              AND EXTRACT(HOUR FROM t.pickup_at)::int = ANY(:hours)
+            GROUP BY 1
+        ),
+        ranked AS (         -- ties broken by zone ID, so the order is stable
+            SELECT zone_id, trips,
+                   ROW_NUMBER() OVER (ORDER BY trips DESC, zone_id) AS rank
+            FROM counts
+        )
+        SELECT r.rank, r.zone_id, z.zone_name, z.borough, r.trips,
+               r.trips::float / n.n AS avg_trips
+        FROM ranked r
+        JOIN zone z ON z.zone_id = r.zone_id
+        CROSS JOIN n_dates n
+        WHERE r.rank <= 10
+        ORDER BY r.rank
+    """
+    return read_sql(engine, sql, {
+        "start": start, "end": end, "trip_type": trip_type,
+        "dows": list(DAY_TYPE_DOWS[day_type]),
+        "hours": list(TIME_BAND_HOURS[time_band]),
+    })
