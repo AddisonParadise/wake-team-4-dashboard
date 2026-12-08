@@ -345,3 +345,76 @@ def avg_trips_per_day_by_month(engine: sqlalchemy.Engine) -> pd.DataFrame:
         ORDER BY m.month_start
     """
     return read_sql(engine, sql, {"start": DATA_START, "end": DATA_END})
+
+
+# --- Screen 4: money by trip type (Issue #14) ----------------------------------
+#
+# Valid trips in the period with both zones known, one row per trip, tagged
+# with its trip type, its revenue (everything paid except tips, which are
+# never recorded for cash) and its length in hours. Needs :start and :end.
+
+TYPED_TRIPS = f"""
+    SELECT {TRIP_TYPE_CASE} AS trip_type,
+           t.total_amount - t.tip_amount AS revenue,
+           EXTRACT(EPOCH FROM t.dropoff_at - t.pickup_at) / 3600 AS hours
+    FROM trip t
+    JOIN zone pz ON pz.zone_id = t.pickup_zone_id
+    JOIN zone dz ON dz.zone_id = t.dropoff_zone_id
+    WHERE {VALID_TRIP}
+      AND t.pickup_zone_id NOT IN (264, 265)
+      AND t.dropoff_zone_id NOT IN (264, 265)
+"""
+
+
+def revenue_by_trip_type(
+    engine: sqlalchemy.Engine,
+    start=DEFAULT_START,
+    end=DEFAULT_END,
+) -> pd.DataFrame:
+    """Metric 9: trips, revenue and share of revenue for each trip type.
+
+    Valid trips in the period with both zones known (not 264 or 265), grouped
+    by trip type (Airport, Within Manhattan, Outer boroughs). Revenue is
+    total_amount - tip_amount. Share is the type's revenue divided by the
+    revenue of all three types, as a fraction (0.491 = 49.1%).
+
+    3 rows, ordered by revenue, largest first. Columns: trip_type, trips,
+    revenue (unrounded), share (unrounded fraction).
+    """
+    sql = f"""
+        WITH typed AS ({TYPED_TRIPS})
+        SELECT trip_type,
+               COUNT(*) AS trips,
+               SUM(revenue)::float AS revenue,
+               (SUM(revenue) / SUM(SUM(revenue)) OVER ())::float AS share
+        FROM typed
+        GROUP BY trip_type
+        ORDER BY revenue DESC
+    """
+    return read_sql(engine, sql, {"start": start, "end": end})
+
+
+def revenue_per_trip_and_hour(
+    engine: sqlalchemy.Engine,
+    start=DEFAULT_START,
+    end=DEFAULT_END,
+) -> pd.DataFrame:
+    """Metric 10: revenue per trip and per trip hour for each trip type.
+
+    Same trips as metric 9. Revenue per trip = total revenue / trip count;
+    revenue per trip hour = total revenue / total trip hours, where trip hours
+    are (dropoff_at - pickup_at) in hours.
+
+    3 rows, ordered by revenue per trip hour, largest first. Columns:
+    trip_type, revenue_per_trip, revenue_per_trip_hour (both unrounded).
+    """
+    sql = f"""
+        WITH typed AS ({TYPED_TRIPS})
+        SELECT trip_type,
+               (SUM(revenue) / COUNT(*))::float AS revenue_per_trip,
+               (SUM(revenue) / SUM(hours))::float AS revenue_per_trip_hour
+        FROM typed
+        GROUP BY trip_type
+        ORDER BY revenue_per_trip_hour DESC
+    """
+    return read_sql(engine, sql, {"start": start, "end": end})
