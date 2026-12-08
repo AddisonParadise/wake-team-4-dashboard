@@ -101,7 +101,7 @@ def where_map(filters: tuple, about: str) -> None:
     first and filled once the choice is known.
     """
     headline_spot = st.container()
-    map_shows = st.radio("Map shows", ["Pickups", "Drop-offs"], horizontal=True)
+    map_shows = st.radio("Map shows", metrics.MAP_SHOWS, horizontal=True)
     areas = load("trips_by_zone", *filters, map_shows)
     if areas["trips"].sum() == 0:  # the map lists every area, even at 0 trips
         return charts.nothing_to_show("the zone map with these filters")
