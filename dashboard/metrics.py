@@ -534,6 +534,57 @@ def revenue_per_trip_and_hour(
     return read_sql(engine, sql, {"start": start, "end": end})
 
 
+def money_tiles(
+    engine: sqlalchemy.Engine,
+    start=DEFAULT_START,
+    end=DEFAULT_END,
+) -> pd.DataFrame:
+    """Screen 4's tiles, each with the figure it is compared with.
+
+    Same trips as metric 9. Total revenue against the same dates a year
+    earlier; the best revenue per trip hour (metric 10) against all trips
+    together (total revenue / total trip hours); the largest share of revenue
+    (metric 9) against that type's share a year earlier. A year-earlier
+    comparison is NaN when those dates start before 1 Jan 2023, where the
+    data starts.
+
+    3 rows, columns: tile ("Total revenue", "Best per trip hour", "Largest
+    share", in that order), name (the trip type, or "" for the total), value,
+    compared_with. Empty when the period has no trips.
+    """
+    sql = f"""
+        WITH typed AS ({TYPED_TRIPS})
+        SELECT trip_type, SUM(revenue)::float AS revenue, SUM(hours)::float AS hours
+        FROM typed
+        GROUP BY trip_type
+    """
+    columns = ["tile", "name", "value", "compared_with"]
+    now = read_sql(engine, sql, {"start": start, "end": end}).set_index("trip_type")
+    if now.empty:
+        return pd.DataFrame(columns=columns)
+
+    before_start, before_end = (
+        (pd.Timestamp(day) - pd.DateOffset(years=1)).date() for day in (start, end)
+    )
+    if before_start >= pd.Timestamp(DATA_START).date():
+        before = read_sql(engine, sql, {"start": before_start, "end": before_end})
+        before = before.set_index("trip_type")["revenue"]
+    else:
+        before = pd.Series(dtype=float)  # no year before in the data
+
+    total = now["revenue"].sum()
+    per_hour = now["revenue"] / now["hours"]
+    best, largest = per_hour.idxmax(), now["revenue"].idxmax()
+    total_before = before.sum() if not before.empty else float("nan")
+    share_before = before.get(largest, float("nan")) / total_before
+
+    return pd.DataFrame([
+        ("Total revenue", "", total, total_before),
+        ("Best per trip hour", best, per_hour[best], total / now["hours"].sum()),
+        ("Largest share", largest, now.loc[largest, "revenue"] / total, share_before),
+    ], columns=columns)
+
+
 # --- Screen 2: question 5 (Issue #9) -----------------------------------------
 
 # Day types and time bands from spec.md. Days use ISO numbering

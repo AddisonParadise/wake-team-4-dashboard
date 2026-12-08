@@ -75,13 +75,18 @@ def kpi_row(tiles: list[dict]) -> None:
     as the value) and "versus" (what it is compared with, such as "vs last
     year"). "neutral": True shows the change in gray, for a comparison that is
     neither good nor bad (red is kept for a loss or a miss).
+    "delta_kind": "points" writes a change in a share as percentage points
+    (0.04 -> "+4.0 pts"), since 45.1% to 49.1% is not a 4.0% rise.
     """
     for column, tile in zip(st.columns(len(tiles)), tiles):
         delta = None
         if tile.get("delta") is not None:
             sign = "+" if float(tile["delta"]) >= 0 else "-"
-            precision = _kind(tile["kind"], float(tile["value"]))
-            delta = sign + _PY[precision].format(abs(float(tile["delta"])))
+            if tile.get("delta_kind") == "points":
+                delta = sign + f"{abs(float(tile['delta'])) * 100:.1f} pts"
+            else:
+                precision = _kind(tile["kind"], float(tile["value"]))
+                delta = sign + _PY[precision].format(abs(float(tile["delta"])))
             if tile.get("versus"):
                 delta += f" {tile['versus']}"
         column.metric(

@@ -111,6 +111,8 @@ def where_map(filters: tuple, map_shows: str, about: str) -> None:
 def where_top_zones(filters: tuple, about: str) -> None:
     """Question 4: the top pickup and drop-off zones."""
     zones = load("top_zones", *filters)
+    if zones.empty:  # labels cannot be built from no rows
+        return charts.nothing_to_show("the top 10 zones with these filters")
     zones = zones.assign(label=zone_labels(zones) + ", " + zones["borough"])
     pickups, dropoffs = (zones[zones["end"] == side] for side in ("Pickup", "Drop-off"))
     if pickups.empty or dropoffs.empty:
@@ -164,9 +166,113 @@ def where_routes(filters: tuple, trip_type: str, about: str) -> None:
     table(rows, {"Trips": NUMBER(format="localized"), "Share": NUMBER(format="%.1f%%")})
 
 
+# ---- Screen 4: Money --------------------------------------------------------
+
+
+def house(column: pd.Series, kind: str) -> pd.Series:
+    """A table column written the house way ("$5,594,540", "49.1%")."""
+    return column.map(lambda value: charts.fmt(value, kind))
+
+
+def money() -> None:
+    # The default period. Issue #20 turns it into a date picker.
+    filters = (metrics.DEFAULT_START, metrics.DEFAULT_END)
+    by_type = load("revenue_by_trip_type", *filters)
+    if by_type.empty:
+        return charts.nothing_to_show("this date range")
+    about = period_words(*filters)
+
+    money_summary(filters, by_type)
+    money_per_hour(filters, about)
+    money_shares(by_type, about)
+    money_by_band(filters, about)
+
+
+def money_summary(filters: tuple, by_type: pd.DataFrame) -> None:
+    """The opening sentence and the three tiles."""
+    tiles = load("money_tiles", *filters).set_index("tile")
+    total, best, largest = (tiles.loc[t] for t in
+                            ("Total revenue", "Best per trip hour", "Largest share"))
+    best_share = charts.fmt(by_type.set_index("trip_type").loc[best["name"], "share"], "percent")
+    if best["name"] == largest["name"]:
+        contrast = f"and bring in the most revenue, {best_share}."
+    else:
+        contrast = f"but bring in only {best_share} of revenue."
+    charts.takeaway(f"{best['name']} trips pay best for the time, at "
+                    f"{charts.fmt(best['value'], 'cents')} per trip hour, {contrast}")
+
+    def change(tile):
+        return None if pd.isna(tile["compared_with"]) else tile["value"] - tile["compared_with"]
+
+    charts.kpi_row([
+        {"label": "Total revenue", "value": total["value"], "kind": "money",
+         "delta": change(total), "versus": "vs a year earlier"},
+        {"label": f"Best per trip hour: {best['name']}", "value": best["value"],
+         "kind": "cents", "delta": change(best), "versus": "vs all trips"},
+        {"label": f"Largest share: {largest['name']}", "value": largest["value"],
+         "kind": "percent", "delta": change(largest), "delta_kind": "points",
+         "versus": "vs a year earlier", "neutral": True},
+    ])
+
+
+def money_per_hour(filters: tuple, about: str) -> None:
+    """Question 10: revenue per trip hour and per trip, side by side."""
+    rates = load("revenue_per_trip_and_hour", *filters)
+    best = rates.iloc[0]  # highest revenue per trip hour
+    charts.headline(
+        f"{best['trip_type']} trips earn {charts.fmt(best['revenue_per_trip_hour'], 'cents')} "
+        "per trip hour, the most of any type",
+        f"Revenue excludes tips | {about}",
+    )
+    st.info("Counts only time with a rider aboard. It leaves out waiting for fares and "
+            "empty drives back, so it is not earnings per shift hour.")
+    # Both charts give the best-paying type the accent, so it keeps one color.
+    for column, title, value in zip(
+        st.columns(2), ("Revenue per trip hour", "Revenue per trip"),
+        ("revenue_per_trip_hour", "revenue_per_trip"),
+    ):
+        with column:
+            st.markdown(f"**{title}**")
+            charts.show(charts.ranked_bar(rates, "trip_type", value, kind="cents",
+                                          highlight=best["trip_type"]))
+
+
+def money_shares(by_type: pd.DataFrame, about: str) -> None:
+    """Question 9: share of revenue by trip type, then the exact figures."""
+    largest = by_type.iloc[0]
+    charts.headline(
+        f"{largest['trip_type']} trips bring in {charts.fmt(largest['share'], 'percent')} "
+        "of revenue",
+        f"Share of revenue by trip type, excluding tips | {about}",
+    )
+    charts.show(charts.ranked_bar(by_type, "trip_type", "share", kind="percent"))
+    table(pd.DataFrame({
+        "Trip type": by_type["trip_type"],
+        "Trips": house(by_type["trips"], "count"),
+        "Revenue": house(by_type["revenue"], "money"),
+        "Share": house(by_type["share"], "percent"),
+    }), {})
+
+
+def money_by_band(filters: tuple, about: str) -> None:
+    """Question 11: revenue per trip hour by trip type and time band, highest first."""
+    by_band = load("revenue_per_trip_hour_by_band", *filters)
+    top = by_band.iloc[0]
+    charts.headline(
+        f"{top['trip_type']} trips pay most at {top['time_band']}, at "
+        f"{charts.fmt(top['revenue_per_trip_hour'], 'cents')} per trip hour",
+        f"Revenue per trip hour by trip type and time band, excluding tips | {about}",
+    )
+    table(pd.DataFrame({
+        "Trip type": by_band["trip_type"],
+        "Time band": by_band["time_band"],
+        "Revenue per trip hour": house(by_band["revenue_per_trip_hour"], "cents"),
+    }), {})
+
+
 # ---- The sidebar ------------------------------------------------------------
 
 # Every screen built so far, in design.md's order: When, Where, Seasons, Money.
-SCREENS = {"Where": where}
+SCREENS = {"Where": where, "Money": money}
 
 SCREENS[st.sidebar.radio("Screens", list(SCREENS))]()
