@@ -76,6 +76,8 @@ def where_summary(filters: tuple) -> None:
     """The opening sentence and the three tiles."""
     pickups = load("trips_by_zone", *filters, "Pickups")
     tiles = load("where_tiles", *filters)
+    if tiles.empty:
+        return charts.nothing_to_show("the top zones and route with these filters")
     top = tiles.iloc[0]
     share = charts.fmt(top["trips"] / pickups["trips"].sum(), "percent")
     charts.takeaway(f"{top['name']} starts {share} of trips, so it is the first place "
@@ -95,6 +97,8 @@ def where_summary(filters: tuple) -> None:
 def where_map(filters: tuple, map_shows: str, about: str) -> None:
     """Question 13: trips by zone, on a map."""
     areas = load("trips_by_zone", *filters, map_shows)
+    if areas["trips"].sum() == 0:  # the map lists every area, even at 0 trips
+        return charts.nothing_to_show("the zone map with these filters")
     areas = areas.assign(name=areas["zone_id"].map(MERGED_AREAS).fillna(areas["zone_name"]))
     top = areas.iloc[0]
     charts.headline(
@@ -109,6 +113,8 @@ def where_top_zones(filters: tuple, about: str) -> None:
     zones = load("top_zones", *filters)
     zones = zones.assign(label=zone_labels(zones) + ", " + zones["borough"])
     pickups, dropoffs = (zones[zones["end"] == side] for side in ("Pickup", "Drop-off"))
+    if pickups.empty or dropoffs.empty:
+        return charts.nothing_to_show("the top 10 zones with these filters")
     top_pickup, top_dropoff = pickups.iloc[0], dropoffs.iloc[0]
     charts.headline(
         f"{top_pickup['zone_name']} leads pickups ({charts.fmt(top_pickup['trips'], 'count')}), "
@@ -124,6 +130,8 @@ def where_top_zones(filters: tuple, about: str) -> None:
 def where_by_band(filters: tuple, day_type: str, time_band: str, about: str) -> None:
     """Question 5: where to wait, by day type and time band."""
     zones = load("top_pickup_zones_by_band", *filters, day_type, time_band)
+    if zones.empty:
+        return charts.nothing_to_show("where to wait with these filters")
     top = zones.iloc[0]
     charts.headline(
         f"{day_type}s {time_band}, wait in {top['zone_name']} "
@@ -141,6 +149,8 @@ def where_by_band(filters: tuple, day_type: str, time_band: str, about: str) -> 
 def where_routes(filters: tuple, trip_type: str, about: str) -> None:
     """Question 6: the top routes."""
     routes = load("top_routes", *filters)
+    if routes.empty:
+        return charts.nothing_to_show("the top routes with these filters")
     top = routes.iloc[0]
     # The share is out of the chosen trip type, so the words name it (design.md).
     base = "all trips" if trip_type == "All trips" else f"{trip_type} trips"

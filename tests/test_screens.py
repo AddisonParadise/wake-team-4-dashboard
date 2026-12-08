@@ -236,3 +236,39 @@ def test_screen2_opening_sentence_and_tiles(app, engine):
         assert shown.label.startswith(tile)
         assert shown.value == f"{now:,}"
         assert shown.delta == f"{now - before:+,} vs a year earlier"
+
+
+# --- Dane's review of #39: no-trips notes and the top route's short label ---------
+
+def where_over(monkeypatch, start: date, end: date):
+    """The Where screen opened on another period."""
+    monkeypatch.setattr("dashboard.metrics.DEFAULT_START", start)
+    monkeypatch.setattr("dashboard.metrics.DEFAULT_END", end)
+    running = AppTest.from_file(str(APP), default_timeout=120).run()
+    for switch in running.sidebar.radio:
+        if switch.label == "Screens":
+            switch.set_value("Where").run()
+    return open_where(running)
+
+
+def test_screen2_no_trips_shows_notes(app, monkeypatch):
+    """Before the data starts there are no trips: a note per section, no error or chart."""
+    empty = where_over(monkeypatch, date(2022, 1, 1), date(2022, 1, 31))
+    assert len(empty.info) == 5
+    assert all("No data" in note.value for note in empty.info)
+    assert not empty.metric and not empty.dataframe and not empty.get("plotly_chart")
+
+
+def test_screen2_one_empty_section_leaves_the_rest(app, monkeypatch):
+    """One Saturday has no weekday trips: only question 5's table becomes a note."""
+    saturday = where_over(monkeypatch, date(2026, 9, 26), date(2026, 9, 26))
+    assert len(saturday.info) == 1
+    assert len(saturday.metric) == 3
+    table(saturday, ["From", "To", "Trips", "Share"])
+    assert len(saturday.get("plotly_chart")) == 3
+
+
+def test_screen2_top_route_tile_uses_zone_numbers(app):
+    """design.md writes the route as "74 to 75", so the label fits its tile."""
+    open_where(app)
+    assert app.metric[2].label == "Top route: 74 to 75"

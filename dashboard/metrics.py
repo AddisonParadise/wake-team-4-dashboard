@@ -375,8 +375,8 @@ def where_tiles(
     those dates fall before 1 Jan 2023, where the data starts.
 
     3 rows, columns: tile ("Top pickup zone", "Top drop-off zone", "Top
-    route", in that order), name (the zone's name, or "A to B" for the
-    route), trips, trips_year_earlier.
+    route", in that order), name (the zone's name, or its zone numbers,
+    "74 to 75", for the route), trips, trips_year_earlier.
     """
     zones = top_zones(engine, start, end, trip_type)
     pickup = zones[zones["end"] == "Pickup"].head(1)
@@ -408,7 +408,7 @@ def where_tiles(
             "route_to": int(route["dropoff_zone_id"]),
         }).iloc[0].tolist()
 
-    route_name = f"{route['pickup_zone_name']} to {route['dropoff_zone_name']}"
+    route_name = f"{route['pickup_zone_id']} to {route['dropoff_zone_id']}"
     return pd.DataFrame([
         ("Top pickup zone", pickup["zone_name"], pickup["trips"], before[0]),
         ("Top drop-off zone", dropoff["zone_name"], dropoff["trips"], before[1]),
