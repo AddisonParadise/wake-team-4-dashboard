@@ -8,12 +8,14 @@ dashboard/metrics.py).
 """
 
 import json
+from datetime import date
 
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from test_metrics import area_counts, band_pickup_counts, day_type_dates
-from test_screens import APP, has_headline, headlines, numbers, open_where, table, traces
+from test_metrics import TRIP_TYPE_RULES, area_counts, band_pickup_counts, day_type_dates
+from test_screens import (APP, count_trips, has_headline, headlines, number, numbers,
+                          open_screen, open_where, screen3, table, table_with, traces)
 
 Q5_COLUMNS = ["Zone", "Borough", "Trips per day"]
 ROUTE_COLUMNS = ["From", "To", "Trips", "Share"]
@@ -160,3 +162,91 @@ def test_ac20_map_switch_to_dropoffs(where_app, engine):
 
     # AC-20: no other figure on screen 2 changes.
     assert everything_but_the_map(at) == before
+
+
+# --- Issue #20: the Date range picker on screens 1, 2 and 4 -----------------------
+#
+# spec.md screens: screens 1, 2 and 4 have a Date range filter (default
+# 1 Oct 2025 - 30 Sep 2026) that cannot go outside 1 Jan 2023 - 30 Sep 2026;
+# screen 3 has no filters. design.md draws the picker in the sidebar.
+
+
+DATA_FIRST, DATA_LAST = date(2023, 1, 1), date(2026, 9, 30)
+YEAR_2024 = (date(2024, 1, 1), date(2024, 12, 31))
+
+
+def date_picker(at):
+    found = [d for d in at.sidebar.date_input if d.label == "Date range"]
+    assert found, "The sidebar has no Date range picker yet"
+    return found[0]
+
+
+def as_date(proto_value: str) -> date:
+    """A date as Streamlit stores a picker's limits ("2023/01/01")."""
+    return date.fromisoformat(proto_value[:10].replace("/", "-"))
+
+
+def go_to(at, screen: str):
+    for radio in at.sidebar.radio:
+        if radio.label == "Screens":
+            radio.set_value(screen).run()
+    assert not at.exception, at.exception
+    return at
+
+
+def seasons_figures(at) -> dict:
+    """Everything screen 3 shows: tiles, charts, tables, headlines and notes."""
+    return {
+        "tiles": [(m.label, m.value, m.delta) for m in at.metric],
+        "charts": [c.proto.spec for c in at.get("plotly_chart")],
+        "tables": [d.value.to_dict("list") for d in at.dataframe],
+        "headlines": [s.value for s in at.subheader],
+        "notes": [c.value for c in at.caption],
+    }
+
+
+def test_ac3_date_picker_limits():
+    at = open_screen("When")
+    picker = date_picker(at)
+
+    # AC-3: no date before 1 Jan 2023 or after 30 Sep 2026 can be picked.
+    assert picker.proto.is_range
+    assert as_date(picker.proto.min) == DATA_FIRST
+    assert as_date(picker.proto.max) == DATA_LAST
+    # spec.md screen 1: opens on the latest 12 months.
+    assert tuple(picker.value) == (date(2025, 10, 1), date(2026, 9, 30))
+
+
+def test_ac12_screen3_ignores_filters():
+    """AC-12, date range half: the Trip type half joins when #21 adds that filter."""
+    untouched = seasons_figures(screen3())
+
+    at = open_screen("When")
+    for screen in ("When", "Where", "Money"):
+        go_to(at, screen)
+        date_picker(at).set_value(YEAR_2024).run()
+        assert not at.exception, at.exception
+
+        go_to(at, "Seasons")
+        # Screen 3 has no filters of its own ...
+        assert not at.date_input, "Screen 3 shows a date picker"
+        assert not at.sidebar.selectbox, "Screen 3 shows a filter dropdown"
+        # ... and the range chosen on screen 1, 2 or 4 does not move any figure.
+        assert seasons_figures(at) == untouched, f"Seasons changed after a range on {screen}"
+
+
+def test_ac15_2024_range_on_screen4(engine):
+    at = open_screen("Money")
+    date_picker(at).set_value(YEAR_2024).run()
+    assert not at.exception, at.exception
+
+    rows = table_with(at, "Trip type", "Trips")
+    on_screen = {row["Trip type"]: int(number(row["Trips"])) for _, row in rows.iterrows()}
+
+    # AC-15: the 2024 trip counts by type.
+    assert on_screen == {"Airport": 26_268, "Outer boroughs": 249_299,
+                         "Within Manhattan": 355_410}
+    # Reconciliation: each equals an independent count of the trip table for 2024.
+    period = {"start": YEAR_2024[0], "end": YEAR_2024[1]}
+    for trip_type, extra in TRIP_TYPE_RULES.items():
+        assert on_screen[trip_type] == count_trips(engine, f"TRUE {extra}", period), trip_type
