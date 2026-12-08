@@ -361,6 +361,26 @@ def trips_by_zone(
     return read_sql(engine, sql, {"start": start, "end": end, "trip_type": trip_type})
 
 
+def where_tiles(
+    engine: sqlalchemy.Engine,
+    start=DEFAULT_START,
+    end=DEFAULT_END,
+    trip_type: str = "All trips",
+) -> pd.DataFrame:
+    """Screen 2's tiles: the top pickup zone, drop-off zone and route, against a year earlier.
+
+    The top zones and route are those of top_zones and top_routes in the
+    period. trips_year_earlier counts the same zone (or route), by the same
+    rules, over the same dates one year earlier; it is empty (NaN) when any of
+    those dates fall before 1 Jan 2023, where the data starts.
+
+    3 rows, columns: tile ("Top pickup zone", "Top drop-off zone", "Top
+    route", in that order), name (the zone's name, or "A to B" for the
+    route), trips, trips_year_earlier.
+    """
+    raise NotImplementedError("Issue #17")
+
+
 # The whole data range: metric 7 and 8 ignore the period filter (spec AC-12).
 DATA_START = "2023-01-01"
 DATA_END = "2026-09-30"
