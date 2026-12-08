@@ -29,6 +29,12 @@ YEAR_EARLIER = {"start": date(2024, 10, 1), "end": date(2025, 9, 30)}
 @pytest.fixture(scope="module")
 def app(engine):
     """The running app, switched to Where if it has that screen yet."""
+    # Imported here: at the top of the file, pytest's inspection would load the secrets.
+    from streamlit.runtime.secrets import secrets_singleton
+
+    # test_db_settings.py runs the app on a placeholder password, which Streamlit
+    # remembers; forget it so this run reads the real secrets.toml.
+    secrets_singleton._reset()
     running = AppTest.from_file(str(APP), default_timeout=120).run()
     for switch in running.sidebar.radio:
         if switch.label == "Screens" and "Where" in switch.options:
@@ -127,7 +133,7 @@ def test_screen2_ac6_top_zones(app, engine):
     assert [n for _, n in pickups] == biggest(zone_counts(engine, "pickup_zone_id"))
     assert [n for _, n in dropoffs] == biggest(zone_counts(engine, "dropoff_zone_id"))
     for label, _ in pickups + dropoffs:
-        assert "Unknown" not in label and "Outside of NYC" not in label
+        assert not any(name in label for name in ("Unknown", "N/A", "Outside of NYC"))
 
 
 def test_screen2_ac8_weekday_4_8pm_pickups(app, engine):
