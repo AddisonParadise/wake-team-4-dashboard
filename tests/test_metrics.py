@@ -126,6 +126,15 @@ def test_ac4_busiest_and_quietest_slots(engine):
 
 AIRPORT = "(pickup_zone_id IN (1, 132, 138) OR dropoff_zone_id IN (1, 132, 138))"
 BOTH_KNOWN = "pickup_zone_id NOT IN (264, 265) AND dropoff_zone_id NOT IN (264, 265)"
+# Manhattan zones by ID, so the trip-type rule needs no join to the zone table.
+MANHATTAN = "(SELECT zone_id FROM zone WHERE borough = 'Manhattan')"
+BOTH_MANHATTAN = f"(pickup_zone_id IN {MANHATTAN} AND dropoff_zone_id IN {MANHATTAN})"
+# Each trip type's rule from spec.md, written out independently of dashboard/metrics.py.
+TRIP_TYPE_RULES = {
+    "Airport": f"AND {BOTH_KNOWN} AND {AIRPORT}",
+    "Within Manhattan": f"AND {BOTH_KNOWN} AND NOT {AIRPORT} AND {BOTH_MANHATTAN}",
+    "Outer boroughs": f"AND {BOTH_KNOWN} AND NOT {AIRPORT} AND NOT {BOTH_MANHATTAN}",
+}
 
 
 def zone_counts(engine, column: str, extra: str = "") -> dict[int, int]:
@@ -162,13 +171,13 @@ def test_metric4_reconciles(engine):
             {"z": int(row.zone_id)})
         assert (row.zone_name, row.borough) == (name, borough)
 
-    # With a trip type chosen: Airport, written out here without the zone table.
-    airport = top_zones(engine, START, END, "Airport")
-    extra = f"AND {BOTH_KNOWN} AND {AIRPORT}"
-    check_top10(airport[airport["end"] == "Pickup"],
-                zone_counts(engine, "pickup_zone_id", extra))
-    check_top10(airport[airport["end"] == "Drop-off"],
-                zone_counts(engine, "dropoff_zone_id", extra))
+    # Every other Trip type choice, each rule written out here.
+    for trip_type, extra in TRIP_TYPE_RULES.items():
+        typed = top_zones(engine, START, END, trip_type)
+        check_top10(typed[typed["end"] == "Pickup"],
+                    zone_counts(engine, "pickup_zone_id", extra))
+        check_top10(typed[typed["end"] == "Drop-off"],
+                    zone_counts(engine, "dropoff_zone_id", extra))
 
 
 def test_ac6_top_pickup_74_top_dropoff_75(engine):
