@@ -153,3 +153,26 @@ def busiest_quietest_slots(
          ranked_list("Quietest", slots.nsmallest(10, "avg_trips"))],
         ignore_index=True,
     )
+
+
+# --- Screen 2: where (Issue #8) ------------------------------------------------
+
+
+def top_zones(
+    engine: sqlalchemy.Engine,
+    start=DEFAULT_START,
+    end=DEFAULT_END,
+    trip_type: str = "All trips",
+) -> pd.DataFrame:
+    """Metric 4: the 10 busiest pickup zones and the 10 busiest drop-off zones.
+
+    Count of valid trips in the period by pickup_zone_id, and separately by
+    dropoff_zone_id, grouped by zone ID (never by name). The end being counted
+    must be a known zone (not 264 Unknown or 265 Outside of NYC); a trip type
+    other than "All trips" also needs both zones known, as trip_filter does.
+
+    20 rows, columns: end ("Pickup" or "Drop-off"), rank (1-10, 1 = most
+    trips), zone_id, zone_name, borough, trips. Pickup rows first, each list
+    ordered by rank.
+    """
+    raise NotImplementedError("Issue #8")

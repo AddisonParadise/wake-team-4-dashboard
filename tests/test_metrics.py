@@ -11,7 +11,7 @@ import pandas as pd
 from sqlalchemy import text
 
 from conftest import scalar
-from dashboard.metrics import avg_trips_per_slot, busiest_quietest_slots
+from dashboard.metrics import avg_trips_per_slot, busiest_quietest_slots, top_zones
 
 START, END = date(2025, 10, 1), date(2026, 9, 30)  # spec: default 12-month period
 
@@ -120,3 +120,69 @@ def test_ac4_busiest_and_quietest_slots(engine):
     b1, q1 = busiest.iloc[0], quietest.iloc[0]
     assert (b1["day"], int(b1["hour"]), round(float(b1["avg_trips"]), 1)) == ("Thursday", 17, 132.9)
     assert (q1["day"], int(q1["hour"]), round(float(q1["avg_trips"]), 1)) == ("Tuesday", 3, 2.7)
+
+
+# --- Issue #8: metric 4, top pickup and drop-off zones ------------------------
+
+AIRPORT = "(pickup_zone_id IN (1, 132, 138) OR dropoff_zone_id IN (1, 132, 138))"
+BOTH_KNOWN = "pickup_zone_id NOT IN (264, 265) AND dropoff_zone_id NOT IN (264, 265)"
+
+
+def zone_counts(engine, column: str, extra: str = "") -> dict[int, int]:
+    """Valid trips per zone, from the trip table alone (no zone join), known zones only."""
+    sql = f"""
+        SELECT {column} AS zone_id, COUNT(*) AS trips FROM trip
+        WHERE {VALID} AND {column} NOT IN (264, 265) {extra}
+        GROUP BY 1
+    """
+    with engine.connect() as conn:
+        rows = conn.execute(text(sql), {"start": START, "end": END}).all()
+    return {int(z): int(n) for z, n in rows}
+
+
+def check_top10(on_screen: pd.DataFrame, independent: dict[int, int]) -> None:
+    """The screen's 10 rows are the 10 largest independent counts, zone by zone."""
+    assert list(on_screen["rank"]) == list(range(1, 11))
+    assert list(on_screen["trips"]) == sorted(independent.values(), reverse=True)[:10]
+    for zone_id, trips in zip(on_screen["zone_id"], on_screen["trips"]):
+        assert independent[int(zone_id)] == int(trips)
+
+
+def test_metric4_reconciles(engine):
+    df = top_zones(engine, START, END)
+    assert len(df) == 20
+    assert list(df["end"]) == ["Pickup"] * 10 + ["Drop-off"] * 10
+    check_top10(df[df["end"] == "Pickup"], zone_counts(engine, "pickup_zone_id"))
+    check_top10(df[df["end"] == "Drop-off"], zone_counts(engine, "dropoff_zone_id"))
+
+    # Zone name and borough come from the zone table, looked up one by one.
+    for row in df.itertuples():
+        name, borough = scalar(
+            engine, "SELECT ARRAY[zone_name, borough] FROM zone WHERE zone_id = :z",
+            {"z": int(row.zone_id)})
+        assert (row.zone_name, row.borough) == (name, borough)
+
+    # With a trip type chosen: Airport, written out here without the zone table.
+    airport = top_zones(engine, START, END, "Airport")
+    extra = f"AND {BOTH_KNOWN} AND {AIRPORT}"
+    check_top10(airport[airport["end"] == "Pickup"],
+                zone_counts(engine, "pickup_zone_id", extra))
+    check_top10(airport[airport["end"] == "Drop-off"],
+                zone_counts(engine, "dropoff_zone_id", extra))
+
+
+def test_ac6_top_pickup_74_top_dropoff_75(engine):
+    df = top_zones(engine, START, END, "All trips")
+    top_pickup = df[df["end"] == "Pickup"].iloc[0]
+    top_dropoff = df[df["end"] == "Drop-off"].iloc[0]
+    assert (top_pickup["zone_id"], top_pickup["zone_name"], top_pickup["borough"],
+            top_pickup["trips"]) == (74, "East Harlem North", "Manhattan", 134_715)
+    assert (top_dropoff["zone_id"], top_dropoff["zone_name"],
+            top_dropoff["trips"]) == (75, "East Harlem South", 30_067)
+    assert not set(df["zone_id"]) & {264, 265}
+
+
+def test_ac7_airport_top_pickup_82(engine):
+    df = top_zones(engine, START, END, "Airport")
+    top_pickup = df[df["end"] == "Pickup"].iloc[0]
+    assert (top_pickup["zone_id"], top_pickup["trips"]) == (82, 5_052)
