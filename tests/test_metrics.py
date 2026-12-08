@@ -18,6 +18,7 @@ from dashboard.metrics import (
     avg_trips_per_day_by_month,
     avg_trips_per_slot,
     busiest_quietest_slots,
+    money_tiles,
     revenue_by_trip_type,
     revenue_per_trip_and_hour,
     revenue_per_trip_hour_by_band,
@@ -634,3 +635,45 @@ def test_ac17_12_rows_airport_6_10am_best(engine):
     airport = airport.astype(float)
     assert airport.idxmax() == "6-10am"
     assert round(airport["6-10am"], 2) == 134.20
+
+
+# --- Issue #19: screen 4's tiles, against a year earlier and all trips ---------
+
+
+def test_money_tiles_reconcile(engine):
+    """Total revenue against a year earlier, the best revenue per trip hour
+    against all trips, and the largest share against the same type's share a
+    year earlier all match the independent per-type totals."""
+    now = independent_money(engine)
+    before = independent_money(engine, date(2024, 10, 1), date(2025, 9, 30))
+    total = sum(v["revenue"] for v in now.values())
+    total_before = sum(v["revenue"] for v in before.values())
+    best = max(now, key=lambda t: now[t]["revenue"] / now[t]["hours"])
+    largest = max(now, key=lambda t: now[t]["revenue"])
+
+    tiles = money_tiles(engine, START, END).set_index("tile")
+    assert list(tiles.index) == ["Total revenue", "Best per trip hour", "Largest share"]
+    assert round(float(tiles.loc["Total revenue", "value"]), 2) == round(total, 2)
+    assert round(float(tiles.loc["Total revenue", "compared_with"]), 2) == round(total_before, 2)
+
+    assert tiles.loc["Best per trip hour", "name"] == best
+    assert round(float(tiles.loc["Best per trip hour", "value"]), 4) == round(
+        now[best]["revenue"] / now[best]["hours"], 4)
+    all_hours = sum(v["hours"] for v in now.values())
+    assert round(float(tiles.loc["Best per trip hour", "compared_with"]), 4) == round(
+        total / all_hours, 4)
+
+    assert tiles.loc["Largest share", "name"] == largest
+    assert round(float(tiles.loc["Largest share", "value"]), 6) == round(
+        now[largest]["revenue"] / total, 6)
+    assert round(float(tiles.loc["Largest share", "compared_with"]), 6) == round(
+        before[largest]["revenue"] / total_before, 6)
+
+
+def test_money_tiles_have_no_year_earlier_before_the_data_starts(engine):
+    """A range in 2023 has no year before it in the data: no comparison, not a
+    comparison with a partial year."""
+    tiles = money_tiles(engine, date(2023, 1, 1), date(2023, 12, 31)).set_index("tile")
+    assert pd.isna(tiles.loc["Total revenue", "compared_with"])
+    assert pd.isna(tiles.loc["Largest share", "compared_with"])
+    assert not pd.isna(tiles.loc["Best per trip hour", "compared_with"])

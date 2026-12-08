@@ -63,3 +63,16 @@ def test_kpi_row_shows_each_tile_with_its_comparison():
     app = AppTest.from_function(page).run()
     assert [m.value for m in app.metric] == ["$2,329", "59"]
     assert app.metric[0].delta == "+$13 vs last year"
+
+
+def test_kpi_row_writes_a_change_in_shares_as_points():
+    """A share rising from 45.1% to 49.1% rose 4.0 points, not 4.0%."""
+    def page():
+        from dashboard import charts
+
+        charts.kpi_row([{"label": "Share", "value": 0.491, "kind": "percent",
+                         "delta": 0.04, "delta_kind": "points", "versus": "vs last year"}])
+
+    app = AppTest.from_function(page).run()
+    assert app.metric[0].value == "49.1%"
+    assert app.metric[0].delta == "+4.0 pts vs last year"
