@@ -11,7 +11,12 @@ import pandas as pd
 from sqlalchemy import text
 
 from conftest import scalar
-from dashboard.metrics import avg_trips_per_slot, busiest_quietest_slots, top_zones
+from dashboard.metrics import (
+    avg_trips_per_slot,
+    busiest_quietest_slots,
+    top_pickup_zones_by_band,
+    top_zones,
+)
 
 START, END = date(2025, 10, 1), date(2026, 9, 30)  # spec: default 12-month period
 
@@ -195,3 +200,79 @@ def test_ac7_airport_top_pickup_82(engine):
     df = top_zones(engine, START, END, "Airport")
     top_pickup = df[df["end"] == "Pickup"].iloc[0]
     assert (top_pickup["zone_id"], top_pickup["trips"]) == (82, 5_052)
+
+
+# --- Issue #9: metric 5, top pickup zones by day type and time band -----------
+
+# Day types and time bands from spec.md, written out independently of
+# dashboard/metrics.py. Day type uses Postgres DOW (0 = Sunday, 6 = Saturday).
+DAY_TYPE_RULES = {
+    "Weekday": "EXTRACT(DOW FROM pickup_at) BETWEEN 1 AND 5",
+    "Weekend": "EXTRACT(DOW FROM pickup_at) IN (0, 6)",
+}
+BAND_HOURS = {
+    "6-10am": (6, 7, 8, 9),
+    "10am-4pm": (10, 11, 12, 13, 14, 15),
+    "4-8pm": (16, 17, 18, 19),
+    "8pm-6am": (20, 21, 22, 23, 0, 1, 2, 3, 4, 5),
+}
+
+
+def day_type_dates(day_type: str) -> int:
+    """Dates of the day type in the period, counted in Python."""
+    days = pd.date_range(START, END, freq="D")
+    weekend = days.day_of_week >= 5
+    return int((weekend if day_type == "Weekend" else ~weekend).sum())
+
+
+def band_pickup_counts(engine, day_type: str, band: str, extra: str = "") -> dict[int, int]:
+    """Valid trips per known pickup zone in one day type and time band, trip table alone."""
+    hours = ", ".join(str(h) for h in BAND_HOURS[band])
+    sql = f"""
+        SELECT pickup_zone_id, COUNT(*) FROM trip
+        WHERE {VALID} AND pickup_zone_id NOT IN (264, 265)
+          AND {DAY_TYPE_RULES[day_type]}
+          AND EXTRACT(HOUR FROM pickup_at) IN ({hours}) {extra}
+        GROUP BY 1
+    """
+    with engine.connect() as conn:
+        rows = conn.execute(text(sql), {"start": START, "end": END}).all()
+    return {int(z): int(n) for z, n in rows}
+
+
+def check_band_top10(on_screen: pd.DataFrame, independent: dict[int, int], n_dates: int) -> None:
+    """The 10 rows are the 10 largest counts; each average is count / dates of the day type."""
+    check_top10(on_screen, independent)
+    for row in on_screen.itertuples():
+        assert abs(float(row.avg_trips) - independent[int(row.zone_id)] / n_dates) < 1e-9
+
+
+def test_metric5_reconciles(engine):
+    # Every day type and time band, All trips.
+    for day_type in DAY_TYPE_RULES:
+        for band in BAND_HOURS:
+            df = top_pickup_zones_by_band(engine, START, END, "All trips", day_type, band)
+            assert len(df) == 10
+            check_band_top10(df, band_pickup_counts(engine, day_type, band),
+                             day_type_dates(day_type))
+
+    # Zone name and borough come from the zone table, looked up one by one.
+    for row in df.itertuples():
+        name, borough = scalar(
+            engine, "SELECT ARRAY[zone_name, borough] FROM zone WHERE zone_id = :z",
+            {"z": int(row.zone_id)})
+        assert (row.zone_name, row.borough) == (name, borough)
+
+    # Every other Trip type choice, at the screen's default Weekday 4-8pm.
+    for trip_type, extra in TRIP_TYPE_RULES.items():
+        check_band_top10(
+            top_pickup_zones_by_band(engine, START, END, trip_type, "Weekday", "4-8pm"),
+            band_pickup_counts(engine, "Weekday", "4-8pm", extra),
+            day_type_dates("Weekday"))
+
+
+def test_ac8_weekday_4_8pm_top_zones(engine):
+    df = top_pickup_zones_by_band(engine, START, END, "All trips", "Weekday", "4-8pm")
+    first, second = df.iloc[0], df.iloc[1]
+    assert (int(first["zone_id"]), round(float(first["avg_trips"]), 1)) == (74, 84.8)
+    assert (int(second["zone_id"]), round(float(second["avg_trips"]), 1)) == (75, 83.7)

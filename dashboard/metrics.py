@@ -202,3 +202,28 @@ def top_zones(
         ORDER BY r."end" = 'Drop-off', r.rank
     """
     return read_sql(engine, sql, {"start": start, "end": end, "trip_type": trip_type})
+
+
+def top_pickup_zones_by_band(
+    engine: sqlalchemy.Engine,
+    start=DEFAULT_START,
+    end=DEFAULT_END,
+    trip_type: str = "All trips",
+    day_type: str = "Weekday",
+    time_band: str = "4-8pm",
+) -> pd.DataFrame:
+    """Metric 5: the 10 busiest pickup zones for one day type and time band.
+
+    Valid trips in the period whose pickup falls on the chosen day type
+    ("Weekday" = Monday to Friday, "Weekend" = Saturday and Sunday) and in the
+    chosen time band by pickup hour ("6-10am" = hours 6-9, "10am-4pm" = 10-15,
+    "4-8pm" = 16-19, "8pm-6am" = 20-23 and 0-5), counted by pickup_zone_id
+    (grouped by zone ID, never by name). The pickup zone must be known (not
+    264 Unknown or 265 Outside of NYC); a trip type other than "All trips"
+    also needs both zones known, as trip_filter does. Average trips per day =
+    that count / the number of dates of that day type in the period.
+
+    10 rows, columns: rank (1-10, 1 = most trips, ties broken by zone ID),
+    zone_id, zone_name, borough, trips, avg_trips. Ordered by rank.
+    """
+    raise NotImplementedError("Issue #9")
