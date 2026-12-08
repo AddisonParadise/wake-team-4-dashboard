@@ -306,6 +306,61 @@ def top_routes(
     return read_sql(engine, sql, {"start": start, "end": end, "trip_type": trip_type})
 
 
+MAP_SHOWS = ("Pickups", "Drop-offs")
+
+
+def trips_by_zone(
+    engine: sqlalchemy.Engine,
+    start=DEFAULT_START,
+    end=DEFAULT_END,
+    trip_type: str = "All trips",
+    map_shows: str = "Pickups",
+) -> pd.DataFrame:
+    """Metric 13: valid trips starting (or ending) in each area of the zone map.
+
+    Count of valid trips in the period by pickup_zone_id ("Pickups") or by
+    dropoff_zone_id ("Drop-offs"). The end being counted must be a known zone
+    (not 264 Unknown or 265 Outside of NYC); a trip type other than "All trips"
+    also needs both zones known, as trip_filter does. Any other map_shows
+    raises ValueError.
+
+    Zones 56 and 57 are one area, shown as 56; zones 103, 104 and 105 are one
+    area, shown as 103. Those are the numbers data/taxi_zones.geojson uses
+    (its `locationid`). An area with no trips shows 0.
+
+    260 rows, most trips first, columns: zone_id (the area's `locationid`),
+    zone_name, borough, trips.
+    """
+    if map_shows not in MAP_SHOWS:
+        raise ValueError(f"Unknown map choice: {map_shows!r}")
+    column = "pickup_zone_id" if map_shows == "Pickups" else "dropoff_zone_id"
+    joins, where = trip_filter(trip_type)
+    sql = f"""
+        WITH counts AS (
+            SELECT t.{column} AS zone_id, COUNT(*) AS trips
+            FROM trip t {joins}
+            WHERE {where}
+            GROUP BY 1
+        ),
+        areas AS (   -- every known zone, so an area with no trips shows 0; zones the
+                     -- map file draws under one number (56, 103) are added together
+            SELECT CASE WHEN z.zone_id = 57 THEN 56
+                        WHEN z.zone_id IN (104, 105) THEN 103
+                        ELSE z.zone_id END AS zone_id,
+                   CAST(SUM(COALESCE(c.trips, 0)) AS bigint) AS trips
+            FROM zone z
+            LEFT JOIN counts c ON c.zone_id = z.zone_id
+            WHERE z.zone_id NOT IN (264, 265)
+            GROUP BY 1
+        )
+        SELECT a.zone_id, z.zone_name, z.borough, a.trips
+        FROM areas a
+        JOIN zone z ON z.zone_id = a.zone_id
+        ORDER BY a.trips DESC, a.zone_id
+    """
+    return read_sql(engine, sql, {"start": start, "end": end, "trip_type": trip_type})
+
+
 # The whole data range: metric 7 and 8 ignore the period filter (spec AC-12).
 DATA_START = "2023-01-01"
 DATA_END = "2026-09-30"
@@ -347,3 +402,76 @@ def avg_trips_per_day_by_month(engine: sqlalchemy.Engine) -> pd.DataFrame:
         ORDER BY m.month_start
     """
     return read_sql(engine, sql, {"start": DATA_START, "end": DATA_END})
+
+
+# --- Screen 4: money by trip type (Issue #14) ----------------------------------
+#
+# Valid trips in the period with both zones known, one row per trip, tagged
+# with its trip type, its revenue (everything paid except tips, which are
+# never recorded for cash) and its length in hours. Needs :start and :end.
+
+TYPED_TRIPS = f"""
+    SELECT {TRIP_TYPE_CASE} AS trip_type,
+           t.total_amount - t.tip_amount AS revenue,
+           EXTRACT(EPOCH FROM t.dropoff_at - t.pickup_at) / 3600 AS hours
+    FROM trip t
+    JOIN zone pz ON pz.zone_id = t.pickup_zone_id
+    JOIN zone dz ON dz.zone_id = t.dropoff_zone_id
+    WHERE {VALID_TRIP}
+      AND t.pickup_zone_id NOT IN (264, 265)
+      AND t.dropoff_zone_id NOT IN (264, 265)
+"""
+
+
+def revenue_by_trip_type(
+    engine: sqlalchemy.Engine,
+    start=DEFAULT_START,
+    end=DEFAULT_END,
+) -> pd.DataFrame:
+    """Metric 9: trips, revenue and share of revenue for each trip type.
+
+    Valid trips in the period with both zones known (not 264 or 265), grouped
+    by trip type (Airport, Within Manhattan, Outer boroughs). Revenue is
+    total_amount - tip_amount. Share is the type's revenue divided by the
+    revenue of all three types, as a fraction (0.491 = 49.1%).
+
+    3 rows, ordered by revenue, largest first. Columns: trip_type, trips,
+    revenue (unrounded), share (unrounded fraction).
+    """
+    sql = f"""
+        WITH typed AS ({TYPED_TRIPS})
+        SELECT trip_type,
+               COUNT(*) AS trips,
+               SUM(revenue)::float AS revenue,
+               (SUM(revenue) / SUM(SUM(revenue)) OVER ())::float AS share
+        FROM typed
+        GROUP BY trip_type
+        ORDER BY revenue DESC
+    """
+    return read_sql(engine, sql, {"start": start, "end": end})
+
+
+def revenue_per_trip_and_hour(
+    engine: sqlalchemy.Engine,
+    start=DEFAULT_START,
+    end=DEFAULT_END,
+) -> pd.DataFrame:
+    """Metric 10: revenue per trip and per trip hour for each trip type.
+
+    Same trips as metric 9. Revenue per trip = total revenue / trip count;
+    revenue per trip hour = total revenue / total trip hours, where trip hours
+    are (dropoff_at - pickup_at) in hours.
+
+    3 rows, ordered by revenue per trip hour, largest first. Columns:
+    trip_type, revenue_per_trip, revenue_per_trip_hour (both unrounded).
+    """
+    sql = f"""
+        WITH typed AS ({TYPED_TRIPS})
+        SELECT trip_type,
+               (SUM(revenue) / COUNT(*))::float AS revenue_per_trip,
+               (SUM(revenue) / SUM(hours))::float AS revenue_per_trip_hour
+        FROM typed
+        GROUP BY trip_type
+        ORDER BY revenue_per_trip_hour DESC
+    """
+    return read_sql(engine, sql, {"start": start, "end": end})
