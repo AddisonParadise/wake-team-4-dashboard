@@ -204,6 +204,51 @@ def top_zones(
     return read_sql(engine, sql, {"start": start, "end": end, "trip_type": trip_type})
 
 
+def top_routes(
+    engine: sqlalchemy.Engine,
+    start=DEFAULT_START,
+    end=DEFAULT_END,
+    trip_type: str = "All trips",
+) -> pd.DataFrame:
+    """Metric 6: the 10 most frequent zone-to-zone routes and their share of trips.
+
+    Count of valid trips in the period by (pickup_zone_id, dropoff_zone_id),
+    both zones known (not 264 Unknown or 265 Outside of NYC). Share is route
+    trips divided by all valid trips with both zones known in the period (of
+    the chosen trip type), times 100.
+
+    10 rows, columns: rank (1-10, 1 = most trips), pickup_zone_id,
+    pickup_zone_name, dropoff_zone_id, dropoff_zone_name, trips, share_pct.
+    """
+    joins, where = trip_filter(trip_type)
+    sql = f"""
+        WITH routes AS (
+            SELECT t.pickup_zone_id, t.dropoff_zone_id, COUNT(*) AS trips
+            FROM trip t {joins}
+            WHERE {where}
+              AND t.pickup_zone_id NOT IN (264, 265)
+              AND t.dropoff_zone_id NOT IN (264, 265)
+            GROUP BY 1, 2
+        ),
+        ranked AS (   -- ties broken by zone IDs, so the order is stable
+            SELECT pickup_zone_id, dropoff_zone_id, trips,
+                   100.0 * trips / SUM(trips) OVER () AS share_pct,
+                   ROW_NUMBER() OVER (ORDER BY trips DESC, pickup_zone_id,
+                                      dropoff_zone_id) AS rank
+            FROM routes
+        )
+        SELECT r.rank, r.pickup_zone_id, pz.zone_name AS pickup_zone_name,
+               r.dropoff_zone_id, dz.zone_name AS dropoff_zone_name,
+               r.trips, CAST(r.share_pct AS double precision) AS share_pct
+        FROM ranked r
+        JOIN zone pz ON pz.zone_id = r.pickup_zone_id
+        JOIN zone dz ON dz.zone_id = r.dropoff_zone_id
+        WHERE r.rank <= 10
+        ORDER BY r.rank
+    """
+    return read_sql(engine, sql, {"start": start, "end": end, "trip_type": trip_type})
+
+
 # The whole data range: metric 7 and 8 ignore the period filter (spec AC-12).
 DATA_START = "2023-01-01"
 DATA_END = "2026-09-30"

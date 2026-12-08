@@ -13,7 +13,7 @@ from sqlalchemy import text
 
 from conftest import scalar
 from dashboard.metrics import (avg_trips_per_day_by_month, avg_trips_per_slot,
-                               busiest_quietest_slots, top_zones)
+                               busiest_quietest_slots, top_routes, top_zones)
 
 START, END = date(2025, 10, 1), date(2026, 9, 30)  # spec: default 12-month period
 
@@ -197,6 +197,55 @@ def test_ac7_airport_top_pickup_82(engine):
     df = top_zones(engine, START, END, "Airport")
     top_pickup = df[df["end"] == "Pickup"].iloc[0]
     assert (top_pickup["zone_id"], top_pickup["trips"]) == (82, 5_052)
+
+
+# --- Issue #10: metric 6, top routes ------------------------------------------
+
+def route_counts(engine, extra: str = "") -> dict[tuple[int, int], int]:
+    """Valid trips per (pickup, drop-off) zone pair, both zones known, trip table alone."""
+    sql = f"""
+        SELECT pickup_zone_id, dropoff_zone_id, COUNT(*) FROM trip
+        WHERE {VALID} AND {BOTH_KNOWN} {extra}
+        GROUP BY 1, 2
+    """
+    with engine.connect() as conn:
+        rows = conn.execute(text(sql), {"start": START, "end": END}).all()
+    return {(int(p), int(d)): int(n) for p, d, n in rows}
+
+
+def check_top_routes(on_screen: pd.DataFrame, independent: dict) -> None:
+    """The 10 rows are the 10 largest routes; share is of all trips with both zones known."""
+    total = sum(independent.values())
+    assert list(on_screen["rank"]) == list(range(1, 11))
+    assert list(on_screen["trips"]) == sorted(independent.values(), reverse=True)[:10]
+    for row in on_screen.itertuples():
+        route = (int(row.pickup_zone_id), int(row.dropoff_zone_id))
+        assert independent[route] == int(row.trips)
+        assert abs(float(row.share_pct) - 100 * independent[route] / total) < 1e-9
+
+
+def test_metric6_reconciles(engine):
+    df = top_routes(engine, START, END)
+    assert len(df) == 10
+    check_top_routes(df, route_counts(engine))
+
+    # Zone names come from the zone table, looked up one by one.
+    for row in df.itertuples():
+        for zone_id, name in ((row.pickup_zone_id, row.pickup_zone_name),
+                              (row.dropoff_zone_id, row.dropoff_zone_name)):
+            assert name == scalar(engine, "SELECT zone_name FROM zone WHERE zone_id = :z",
+                                  {"z": int(zone_id)})
+
+    # Every other Trip type choice, each rule written out here.
+    for trip_type, extra in TRIP_TYPE_RULES.items():
+        check_top_routes(top_routes(engine, START, END, trip_type),
+                         route_counts(engine, extra))
+
+
+def test_ac10_top_route_74_to_75(engine):
+    top = top_routes(engine, START, END, "All trips").iloc[0]
+    assert (top["pickup_zone_id"], top["dropoff_zone_id"], top["trips"]) == (74, 75, 21_312)
+    assert round(float(top["share_pct"]), 1) == 4.2
 
 
 # --- Issue #12: metric 7, average trips per day by month ----------------------
