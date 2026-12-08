@@ -11,6 +11,8 @@ call the same functions and check their answers against the database.
 Add one function here for each figure your spec defines.
 """
 
+import calendar
+
 import pandas as pd
 import sqlalchemy
 from sqlalchemy import text
@@ -657,6 +659,47 @@ def holiday_effect(engine: sqlalchemy.Engine) -> pd.DataFrame:
         ORDER BY c.day
     """
     return read_sql(engine, sql, {"start": DATA_START, "end": DATA_END})
+
+
+def seasons_tiles(
+    engine: sqlalchemy.Engine,
+    *,
+    months: pd.DataFrame | None = None,
+    holidays: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """Screen 3's tiles: 2026 so far, and 2025's busiest month and biggest holiday drop.
+
+    3 rows, columns: tile ("2026 trips per day", "Busiest month of 2025",
+    "Biggest holiday drop of 2025", in that order), name ("" for the first,
+    then "May" and "Christmas"), value, compared_with. Values are unrounded.
+    The first two are average trips per day (trips / calendar days): January
+    to September 2026 compares with the same months of 2025, and the busiest
+    month with all of 2025. The holiday drop is metric 8's pct_diff (-61.6
+    means 61.6% below), already a comparison, so its compared_with is blank.
+
+    Pass months and holidays (metrics 7 and 8) if they are already loaded, to
+    save running their queries again.
+    """
+    if months is None:
+        months = avg_trips_per_day_by_month(engine)
+    if holidays is None:
+        holidays = holiday_effect(engine)
+
+    def trips_per_day(rows: pd.DataFrame) -> float:
+        return rows["trips"].sum() / rows["days"].sum()
+
+    this_year, last_year = (months[months["year"] == year] for year in (2026, 2025))
+    same_months = last_year[last_year["month"].isin(this_year["month"])]
+    busiest = last_year.loc[last_year["avg_trips_per_day"].idxmax()]
+    in_2025 = holidays[pd.to_datetime(holidays["holiday_date"]).dt.year == 2025]
+    biggest_drop = in_2025.loc[in_2025["pct_diff"].idxmin()]
+    return pd.DataFrame([
+        ("2026 trips per day", "", trips_per_day(this_year), trips_per_day(same_months)),
+        ("Busiest month of 2025", calendar.month_abbr[int(busiest["month"])],
+         busiest["avg_trips_per_day"], trips_per_day(last_year)),
+        ("Biggest holiday drop of 2025", biggest_drop["holiday"],
+         biggest_drop["pct_diff"], float("nan")),
+    ], columns=["tile", "name", "value", "compared_with"])
 
 
 # --- Screen 4: money by trip type (Issue #14) ----------------------------------
