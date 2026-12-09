@@ -47,10 +47,11 @@ def best(values: dict):
     return max(values, key=values.get)
 
 
-def test_takeaways_comes_straight_after_the_cover():
+def test_takeaways_comes_last_after_the_evidence():
     at = screen6()
     screens = [r for r in at.sidebar.radio if r.label == "Screens"][0]
-    assert list(screens.options[:2]) == ["The brief", "Recommendations"]
+    assert list(screens.options) == ["The brief", "When", "Where", "Seasons", "Revenue",
+                                     "Recommendations"]
     assert "Recommendations" in at.title[0].value
     # No filters here: the sidebar says which period and trips the moves cover.
     note = " ".join(c.value for c in at.sidebar.caption)

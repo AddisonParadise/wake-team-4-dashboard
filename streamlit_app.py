@@ -246,7 +246,9 @@ def where_map(filters: tuple, about: str) -> None:
     with headline_spot:
         charts.headline(
             f"{map_shows} by taxi zone",
-            f"Trips by taxi zone | {about} | darker = more trips, each step ten times the last",
+            f"Trips by taxi zone | {about} | darker = more trips, each step ten times the last"
+            f" | yellow dot = most {map_shows.lower()}: {areas.iloc[0]['name']}, "
+            f"{charts.fmt(areas.iloc[0]['trips'], 'count')} | scroll to zoom, drag to move",
         )
     charts.show(charts.zone_map(areas, zone_outlines(), "zone_id", "name", "trips"), zoomable=True)
 
@@ -605,12 +607,12 @@ def cover() -> None:
     brand.brief()
 
 
-# The app opens on the cover, then the recommendations (what to do, in one place);
-# then every screen in design.md's order, as the evidence behind them.
-SCREENS = {"The brief": cover, "Recommendations": takeaways, "When": when, "Where": where,
-           "Seasons": seasons, "Revenue": money}
+# The app opens on the cover, then the four screens of data in design.md's
+# order; our recommendations come last, after the evidence.
+SCREENS = {"The brief": cover, "When": when, "Where": where, "Seasons": seasons,
+           "Revenue": money, "Recommendations": takeaways}
 
 db.get_engine()  # a connection problem shows at once, even on the cover
-st.sidebar.image(str(brand.LOGO), width=150)
+st.sidebar.image(str(brand.LOGO), width=80)
 chosen_screen = st.sidebar.radio("Screens", list(SCREENS), key="screen")
 SCREENS[chosen_screen]()

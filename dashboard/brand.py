@@ -89,6 +89,16 @@ h3 {{ margin-top: 1.6rem; padding-top: 1.5rem !important; border-top: 2px solid 
   font-variant-numeric: tabular-nums; letter-spacing: .03em; margin: .25rem 0 .4rem; }}
 /* Sidebar */
 [data-testid="stSidebar"] {{ border-right: 3px solid {INK}; }}
+/* Screens: each a full-width tab, not a radio circle; the open one in ink. */
+[data-testid="stSidebar"] [role="radiogroup"] {{ gap: .4rem; width: 100%; }}
+[data-testid="stSidebar"] [role="radiogroup"] > label {{ width: 100%; margin: 0;
+  padding: .55rem .8rem; border: 2px solid {INK}; border-radius: 6px;
+  background: #FFFDF7; font-weight: 700; cursor: pointer; }}
+[data-testid="stSidebar"] [role="radiogroup"] > label:hover {{ background: #FFF0C4; }}
+[data-testid="stSidebar"] [role="radiogroup"] > label > div:first-child {{ display: none; }}
+[data-testid="stSidebar"] [role="radiogroup"] > label:has(input:checked) {{
+  background: {INK}; color: {YELLOW}; }}
+[data-testid="stSidebar"] [role="radiogroup"] > label:has(input:checked) * {{ color: {YELLOW}; }}
 [data-testid="stSidebar"] [data-testid="stElementToolbar"] {{ display: none; }}
 [data-testid="stSidebar"] [data-testid="stCaptionContainer"] {{ color: {INK}; opacity: 1; }}
 [data-testid="stSidebar"] [data-testid="stDateInput"] * {{ font-size: .78rem; }}

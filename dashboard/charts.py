@@ -317,16 +317,14 @@ def zone_map(
         hovertemplate="%{customdata[0]}: %{customdata[1]:,.0f}<extra></extra>",
     ))
     zoom, center = 9.55, {"lat": 40.71, "lon": -73.97}
-    # The busiest zone's label is a point on the map, so it stays on its zone
-    # when the reader drags or zooms (show(..., zoomable=True) adds the buttons).
+    # The busiest zone carries a yellow dot ringed in ink, a point on the map,
+    # so it stays on its zone when the reader drags or zooms. Its name and count
+    # go in the caption, where they are easy to read (map text cannot be).
     top = df.loc[df[value].idxmax()]
     lon, lat = _middle(areas[int(top[zone_id])])
-    fig.add_trace(go.Scattermap(
-        lon=[lon], lat=[lat], mode="markers+text", hoverinfo="skip",
-        marker={"size": 11, "color": TEXT},
-        text=[f"<b>{top[label]}</b>: {fmt(top[value], 'count')} trips"],
-        textposition="middle left", textfont={"color": TEXT, "size": 15, "family": FONT},
-    ))
+    for size, color in ((18, TEXT), (11, YELLOW)):
+        fig.add_trace(go.Scattermap(lon=[lon], lat=[lat], mode="markers", hoverinfo="skip",
+                                    marker={"size": size, "color": color}))
     fig.update_layout(dragmode="pan", map={"style": PAPER_MAP, "zoom": zoom, "center": center})
     return _house(fig, height=730)
 
@@ -352,13 +350,10 @@ def _middle(parts: list) -> tuple[float, float]:
 def show(fig: go.Figure, zoomable: bool = False) -> None:
     """Put a chart on the page, full width, without the toolbar.
 
-    zoomable (maps only): zoom in, zoom out and reset buttons. The mouse wheel
-    still scrolls the page, never the map.
+    zoomable (maps only): the mouse wheel or a trackpad pinch zooms the map,
+    and double-click resets it.
     """
-    config = {"displayModeBar": False, "scrollZoom": False}
-    if zoomable:
-        config = {"displayModeBar": True, "displaylogo": False, "scrollZoom": False,
-                  "modeBarButtons": [["zoomInMap", "zoomOutMap", "resetViewMap"]]}
+    config = {"displayModeBar": False, "scrollZoom": zoomable}
     st.plotly_chart(fig, width="stretch", theme=None, config=config)
 
 
