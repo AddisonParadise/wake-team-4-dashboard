@@ -1,10 +1,27 @@
-# The dashboard's theme. primaryColor matches ACCENT in dashboard/charts.py;
-# change the two together, and the rule in design.md with them. The look
-# is the team's to change in Make it yours.
+# The dashboard's theme: a New York yellow cab. primaryColor matches ACCENT in
+# dashboard/charts.py; change the two together, and the rule in design.md with
+# them. The artwork and page styling are in dashboard/brand.py.
 [theme]
 base = "light"
-primaryColor = "#1F5FA8"
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F4F6F8"
-textColor = "#1F2933"
-font = "sans serif"
+primaryColor = "#23221F"
+backgroundColor = "#FFFDF7"
+secondaryBackgroundColor = "#FBF3DF"
+textColor = "#23221F"
+borderColor = "#E3DAC4"
+# Overpass is drawn from the lettering on American road signs.
+font = "Overpass:https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;800;900&display=swap, sans-serif"
+# Alfa Slab One echoes the painted lettering on the logo.
+headingFont = "'Alfa Slab One':https://fonts.googleapis.com/css2?family=Alfa+Slab+One&display=swap, serif"
+headingFontSizes = ["3.2rem", "1.55rem", "1.35rem"]
+headingFontWeights = [400, 700, 800]
+baseRadius = "0.4rem"
+# Notes (st.info) in cab cream rather than blue.
+blueBackgroundColor = "#FFF1C2"
+blueTextColor = "#23221F"
+
+[theme.sidebar]
+backgroundColor = "#FFC520"
+secondaryBackgroundColor = "#FFF8E1"
+textColor = "#23221F"
+primaryColor = "#23221F"
+borderColor = "#23221F"
