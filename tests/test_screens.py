@@ -143,7 +143,7 @@ def test_screen2_ac6_top_zones(app, engine):
     label, trips = dropoffs[0]
     assert "East Harlem South" in label and "Manhattan" in label
     assert trips == 30_067
-    assert has_headline(app, "East Harlem North", "134,715", "30,067")
+    assert has_headline(app, "Top 10 pickup and drop-off zones")
 
     # Ten bars each, equal to the ten largest known-zone counts, so 264 and 265 are out.
     assert [n for _, n in pickups] == biggest(zone_counts(engine, "pickup_zone_id"))
@@ -161,7 +161,7 @@ def test_screen2_ac8_weekday_4_8pm_pickups(app, engine):
     assert rows["Zone"][1] == "East Harlem South (75)"
     assert list(rows["Borough"][:2]) == ["Manhattan", "Manhattan"]
     assert [round(float(v), 1) for v in rows["Trips per day"][:2]] == [84.8, 83.7]
-    assert has_headline(app, "Weekdays 4-8pm", "East Harlem North", "84.8")
+    assert has_headline(app, "Top 10 pickup zones: Weekdays, Evening Rush (4pm-8pm)")
 
     independent = biggest(weekday_4_8pm_pickups(engine))
     assert [round(float(v), 1) for v in rows["Trips per day"]] == [
@@ -178,8 +178,8 @@ def test_screen2_ac10_top_routes(app, engine):
     assert int(rows["Trips"][0]) == 21_312
     assert round(float(rows["Share"][0]), 1) == 4.2  # percentage points
 
-    # design.md: the headline and caption name what the share is out of.
-    assert has_headline(app, "21,312", "4.2% of all trips with both zones known")
+    # design.md: the caption names what the share is out of.
+    assert has_headline(app, "Top 10 routes")
     assert any("share of all trips with both zones known" in c.value for c in app.caption)
 
     routes = route_counts(engine)
@@ -204,7 +204,7 @@ def test_screen2_ac19_pickup_map(app, engine):
     assert trips[74] == 134_715
     assert trips[56] == 611  # Corona, zones 56 and 57 together
     assert not set(zones) & {57, 264, 265}
-    assert has_headline(app, "East Harlem North has the most pickups", "134,715")
+    assert has_headline(app, "Pickups by taxi zone")
 
     assert trips == area_counts(engine, "pickup_zone_id")
 
@@ -238,12 +238,9 @@ def test_where_tiles_have_no_comparison_before_the_data_starts(engine):
 
 
 def test_screen2_opening_sentence_and_tiles(app, engine):
-    """The screen opens with zone 74's share of pickups and three tiles vs a year earlier."""
+    """The screen opens with a plain line on what it covers, then three tiles vs a year earlier."""
     open_where(app)
-    pickups = zone_counts(engine, "pickup_zone_id")
-    share = 100 * pickups[74] / sum(pickups.values())
-    assert "East Harlem North" in app.header[0].value
-    assert f"{share:.1f}%" in app.header[0].value
+    assert app.header[0].value == "Where trips start and end, by taxi zone and route."
 
     assert len(app.metric) == 3
     for shown, (tile, rule) in zip(app.metric, TILE_RULES.items()):
@@ -383,7 +380,7 @@ def has_bar_chart(at, expected: dict, decimals: int) -> bool:
 
 @pytest.fixture(scope="module")
 def screen4():
-    return open_screen("Money")
+    return open_screen("Revenue")
 
 
 def test_screen4_ac14(screen4):
@@ -421,11 +418,12 @@ def test_screen4_ac17(screen4):
     assert set(zip(table["Trip type"], table["Time band"])) == {
         (t, b)
         for t in ("Airport", "Within Manhattan", "Outer boroughs")
-        for b in ("6-10am", "10am-4pm", "4-8pm", "8pm-6am")
+        for b in ("Morning Rush (6am-10am)", "Midday (10am-4pm)",
+                  "Evening Rush (4pm-8pm)", "Nighttime (8pm-6am)")
     }
     airport = table[table["Trip type"] == "Airport"]
     best = airport.loc[airport["Revenue per trip hour"].map(number).idxmax()]
-    assert best["Time band"] == "6-10am"
+    assert best["Time band"] == "Morning Rush (6am-10am)"
     assert shown(best["Revenue per trip hour"], "cents") == "$134.20"
 
 
@@ -485,7 +483,7 @@ def test_screen1_ac1(engine):
     at = screen1()
     on_screen = grid(heat_maps(at)[0])
     assert round(on_screen[4, 17], 1) == 132.9
-    assert has_headline(at, "Thursday 5pm", "132.9")
+    assert has_headline(at, "Average trips per hour, by day and hour")
     assert any("1 Oct 2025 - 30 Sep 2026 | All trips" in c.value for c in at.caption)
 
     for slot, trips in slot_averages(engine).items():
@@ -498,7 +496,7 @@ def test_screen1_ac4(engine):
     at = screen1()
     busiest = table(at, ["Busiest slots", "Trips per hour"])
     quietest = table(at, ["Quietest slots", "Trips per hour"])
-    assert has_headline(at, "Thursday 5pm (132.9)", "Tuesday 3am (2.7)")
+    assert has_headline(at, "The 10 busiest and 10 quietest hours of the week")
 
     averages = {slot_name(slot): trips for slot, trips in slot_averages(engine).items()}
     ranked = sorted(averages.values())
@@ -526,7 +524,7 @@ def test_screen1_ac5(engine):
         assert (CLOCK[trips.index(max(trips))], round(max(trips), 1)) == peak
         for hour in range(24):
             assert trips[hour] == pytest.approx(independent[name, hour]), (name, CLOCK[hour])
-    assert has_headline(at, "5pm (122.1", "4pm (81.2")
+    assert has_headline(at, "Average trips by hour: weekday vs. weekend day")
 
     # design.md labels both peaks on the chart itself.
     figures = [json.loads(c.proto.spec) for c in at.get("plotly_chart")]
@@ -546,7 +544,7 @@ def test_screen1_ac21(engine):
     assert (slot_name(slowest), round(on_screen[slowest], 1)) == ("Wednesday 4pm", 9.6)
     assert (slot_name(fastest), round(on_screen[fastest], 1)) == ("Wednesday 4am", 20.6)
     assert round(on_screen[4, 17], 1) == 9.8
-    assert has_headline(at, "Wednesday", "4pm", "9.6 miles per hour")
+    assert has_headline(at, "Average trip speed, by day and hour")
     assert speed.get("reversescale") and not demand.get("reversescale")
     assert speed["colorscale"] != demand["colorscale"]
 
@@ -605,11 +603,10 @@ def test_when_tiles_reconcile(engine):
 
 
 def test_screen1_opening_sentence_and_tiles(engine):
-    """The screen opens with the busiest and quietest slots, then four tiles."""
+    """The screen opens with a plain line on what it covers, then four tiles."""
     at = screen1()
-    opening = at.header[0].value
-    for words in ("Thursday", "5pm", "132.9", "Tuesday", "3am", "2.7"):
-        assert words in opening
+    assert at.header[0].value == ("Trip demand and traffic speed by day of the week "
+                                  "and hour of the day.")
 
     versus = {"Busiest slot": "vs avg slot", "Quietest slot": "vs avg slot",
               "Weekday peak": "vs weekend", "Slowest slot": "vs avg speed"}
@@ -716,7 +713,7 @@ def test_screen3_ac11(engine):
     assert colors["2023"] == colors["2024"] == colors["2026"] != colors["2025"]
     labels = " ".join(str(n.get("text", "")) for n in charts[0]["layout"].get("annotations", []))
     assert "May" in labels and "1,701" in labels
-    assert has_headline(at, "May", "2025", "1,701")
+    assert has_headline(at, "Average trips per day, by month and year")
 
 
 def test_screen3_ac13(engine):
@@ -739,7 +736,7 @@ def test_screen3_ac13(engine):
                     (holiday, year)
             else:
                 assert pd.isna(cell) or cell == "", (holiday, year)
-    assert has_headline(at, "Christmas 2025", "61.6%")
+    assert has_headline(at, "Change in trips on each holiday vs. the same weekday that month")
 
 
 def test_seasons_tiles_reconcile(engine):
@@ -765,10 +762,8 @@ def test_screen3_opening_sentence_and_tiles(engine):
     month, busiest, average = expected["Busiest month of 2025"]
     holiday, drop, _ = expected["Biggest holiday drop of 2025"]
 
-    opening = at.header[0].value
-    for words in (f"{this_year:,.0f}", f"{abs(this_year / last_year - 1):.1%}",
-                  holiday, "2025", f"{abs(drop):.1f}%"):
-        assert words in opening
+    assert at.header[0].value == ("Trips across the year: demand by month since 2023, "
+                                  "and the change on each holiday.")
 
     assert len(at.metric) == 3
     so_far, peak, deepest = at.metric

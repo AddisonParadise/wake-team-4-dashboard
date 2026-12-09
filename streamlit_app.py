@@ -126,12 +126,7 @@ def with_hours(rows: pd.DataFrame) -> pd.DataFrame:
 
 def when_summary(tiles: pd.DataFrame, top: pd.Series, low: pd.Series) -> None:
     """The opening sentence and the four tiles."""
-    charts.takeaway(
-        "When to roll",
-        f"{top['day']} at {top['clock']} brings {charts.fmt(top['avg_trips'], 'decimal')} trips "
-        f"an hour. {low['day']} at {low['clock']} brings "
-        f"{charts.fmt(low['avg_trips'], 'decimal')}.",
-    )
+    charts.takeaway("When", "Trip demand and traffic speed by day of the week and hour of the day.")
     versus = {"Busiest slot": "vs avg slot", "Quietest slot": "vs avg slot",
               "Weekday peak": "vs weekend", "Slowest slot": "vs avg speed"}
 
@@ -147,10 +142,8 @@ def when_summary(tiles: pd.DataFrame, top: pd.Series, low: pd.Series) -> None:
 def when_demand(filters: tuple, about: str) -> None:
     """Question 1: average trips in every day-and-hour slot."""
     slots = with_hours(load("avg_trips_per_slot", *filters))
-    top = slots.loc[slots["avg_trips"].idxmax()]
     charts.headline(
-        f"{top['day']} {top['clock']} is as busy as it gets: "
-        f"{charts.fmt(top['avg_trips'], 'decimal')} trips",
+        "Average trips per hour, by day and hour",
         f"Average trips started per hour | {about} | darker = more trips",
     )
     charts.show(charts.heat_map(slots, "clock", "day", "avg_trips"))
@@ -158,10 +151,8 @@ def when_demand(filters: tuple, about: str) -> None:
 
 def when_lists(busiest: pd.DataFrame, quietest: pd.DataFrame, about: str) -> None:
     """Question 2: the 10 busiest and 10 quietest slots, side by side."""
-    top, low = busiest.iloc[0], quietest.iloc[0]
     charts.headline(
-        f"Add cabs {top['day']} {top['clock']} ({charts.fmt(top['avg_trips'], 'decimal')}). "
-        f"Cut them {low['day']} {low['clock']} ({charts.fmt(low['avg_trips'], 'decimal')}).",
+        "The 10 busiest and 10 quietest hours of the week",
         f"Average trips per hour, 10 busiest and 10 quietest slots | {about}",
     )
     for column, title, slots in zip(
@@ -176,14 +167,7 @@ def when_lists(busiest: pd.DataFrame, quietest: pd.DataFrame, about: str) -> Non
 def when_curves(filters: tuple, about: str) -> None:
     """Question 3: trips by hour, on a weekday and on a weekend day."""
     curves = with_hours(load("weekday_weekend_curve", *filters))
-    peaks = [(peak.day_type, peak.clock, charts.fmt(peak.avg_trips, "decimal"))
-             for peak in curves[curves["is_peak"]].itertuples()]
-    # A short period may hold only weekdays or only weekend days, so one peak.
-    (day_type, hour, trips), *others = peaks
-    words = f"{day_type}s peak at {hour} ({trips} trips)"
-    for day_type, hour, trips in others:
-        words += f". {day_type}s peak at {hour} ({trips} trips)"
-    charts.headline(words + ("." if others else ""),
+    charts.headline("Average trips by hour: weekday vs. weekend day",
                     f"Average trips per hour on a weekday and on a weekend day | {about}")
     charts.show(charts.compare_lines(curves, "clock", "avg_trips", "day_type", "Weekday",
                                      kind="decimal", mark_peaks=("Weekday", "Weekend")))
@@ -194,19 +178,21 @@ def when_speed(filters: tuple, about: str) -> None:
     slots = with_hours(load("avg_speed_per_slot", *filters))
     if slots["speed_mph"].isna().all():
         return charts.nothing_to_show("trip speed with these filters")
-    slowest = slots.loc[slots["speed_mph"].idxmin()]
     charts.headline(
-        f"{slowest['day']} {slowest['clock']} traffic crawls at "
-        f"{charts.fmt(slowest['speed_mph'], 'decimal')} miles per hour",
+        "Average trip speed, by day and hour",
         f"Average trip speed (miles / hours) | {about} | darker = slower; "
         "blank = no trips in that slot",
     )
-    # Gray, so it cannot be mistaken for the demand map (design.md).
+    # Gray, so it cannot be mistaken for the demand map (design.md); wide range, easy to read.
     charts.show(charts.heat_map(slots, "clock", "day", "speed_mph",
-                                shade="#4A525B", dark_is_low=True))
+                                shade="gray", dark_is_low=True))
 
 
 # ---- Screen 2: Where --------------------------------------------------------
+
+# Each time band as the reader sees it; the spec's codes stay underneath.
+BAND_NAMES = {"6-10am": "Morning Rush (6am-10am)", "10am-4pm": "Midday (10am-4pm)",
+              "4-8pm": "Evening Rush (4pm-8pm)", "8pm-6am": "Nighttime (8pm-6am)"}
 
 # Areas the city's map file draws as one (spec.md, metric 13).
 MERGED_AREAS = {56: "Corona (zones 56 and 57)",
@@ -233,14 +219,10 @@ def zone_labels(zones: pd.DataFrame) -> pd.Series:
 
 def where_summary(filters: tuple) -> None:
     """The opening sentence and the three tiles."""
-    pickups = load("trips_by_zone", *filters, "Pickups")
     tiles = load("where_tiles", *filters)
     if tiles.empty:
         return charts.nothing_to_show("the top zones and route with these filters")
-    top = tiles.iloc[0]
-    share = charts.fmt(top["trips"] / pickups["trips"].sum(), "percent")
-    charts.takeaway("Where to wait",
-                    f"{share} of trips start in {top['name']}. Wait there first.")
+    charts.takeaway("Where", "Where trips start and end, by taxi zone and route.")
     charts.kpi_row([
         {"label": f"{tile.tile}: {tile.name}", "value": tile.trips, "kind": "count",
          "delta": change(tile.trips, tile.trips_year_earlier), "versus": "vs a year earlier"}
@@ -261,14 +243,12 @@ def where_map(filters: tuple, about: str) -> None:
     if areas["trips"].sum() == 0:  # the map lists every area, even at 0 trips
         return charts.nothing_to_show("the zone map with these filters")
     areas = areas.assign(name=areas["zone_id"].map(MERGED_AREAS).fillna(areas["zone_name"]))
-    top = areas.iloc[0]
     with headline_spot:
         charts.headline(
-            f"{top['name']} has the most {map_shows.lower()}: "
-            f"{charts.fmt(top['trips'], 'count')}",
+            f"{map_shows} by taxi zone",
             f"Trips by taxi zone | {about} | darker = more trips, each step ten times the last",
         )
-    charts.show(charts.zone_map(areas, zone_outlines(), "zone_id", "name", "trips"))
+    charts.show(charts.zone_map(areas, zone_outlines(), "zone_id", "name", "trips"), zoomable=True)
 
 
 def where_top_zones(filters: tuple, about: str) -> None:
@@ -280,10 +260,8 @@ def where_top_zones(filters: tuple, about: str) -> None:
     pickups, dropoffs = (zones[zones["end"] == side] for side in ("Pickup", "Drop-off"))
     if pickups.empty or dropoffs.empty:
         return charts.nothing_to_show("the top 10 zones with these filters")
-    top_pickup, top_dropoff = pickups.iloc[0], dropoffs.iloc[0]
     charts.headline(
-        f"Top pickup: {top_pickup['zone_name']}, {charts.fmt(top_pickup['trips'], 'count')}. "
-        f"Top drop-off: {top_dropoff['zone_name']}, {charts.fmt(top_dropoff['trips'], 'count')}.",
+        "Top 10 pickup and drop-off zones",
         f"Trips, top 10 zones at each end | {about}",
     )
     for column, title, rows in zip(st.columns(2), ("Pickups", "Drop-offs"), (pickups, dropoffs)):
@@ -305,16 +283,15 @@ def where_by_band(filters: tuple, about: str) -> None:
     day_type = day_column.selectbox("Day type", day_types,
                                     index=day_types.index("Weekday"))
     time_band = band_column.selectbox("Time band", time_bands,
-                                      index=time_bands.index("4-8pm"))
+                                      index=time_bands.index("4-8pm"),
+                                      format_func=BAND_NAMES.get)
 
     zones = load("top_pickup_zones_by_band", *filters, day_type, time_band)
     if zones.empty:
         return charts.nothing_to_show("where to wait with these filters")
-    top = zones.iloc[0]
     with headline_spot:
         charts.headline(
-            f"{day_type}s {time_band}: wait in {top['zone_name']}, "
-            f"{charts.fmt(top['avg_trips'], 'decimal')} trips a day",
+            f"Top 10 pickup zones: {day_type}s, {BAND_NAMES[time_band]}",
             f"Average trips per day, top 10 pickup zones | {about} | {day_type}s {time_band}",
         )
     rows = pd.DataFrame({
@@ -330,13 +307,10 @@ def where_routes(filters: tuple, trip_type: str, about: str) -> None:
     routes = load("top_routes", *filters)
     if routes.empty:
         return charts.nothing_to_show("the top routes with these filters")
-    top = routes.iloc[0]
     # The share is out of the chosen trip type, so the words name it (design.md).
     base = "all trips" if trip_type == "All trips" else f"{trip_type} trips"
     charts.headline(
-        f"{top['pickup_zone_name']} to {top['dropoff_zone_name']}: "
-        f"{charts.fmt(top['trips'], 'count')} trips, "
-        f"{charts.fmt(top['share_pct'] / 100, 'percent')} of {base} with both zones known",
+        "Top 10 routes",
         f"Trips and share of {base} with both zones known, top 10 routes | {about}",
     )
     rows = routes[["pickup_zone_name", "dropoff_zone_name", "trips", "share_pct"]]
@@ -369,14 +343,8 @@ def seasons() -> None:
 
 def seasons_summary(so_far: pd.Series, busiest: pd.Series, drop: pd.Series) -> None:
     """The opening sentence and the three tiles."""
-    growth = so_far["value"] / so_far["compared_with"] - 1
-    direction = "above" if growth >= 0 else "below"
-    charts.takeaway(
-        "Busy months, dead days",
-        f"2026 is averaging {charts.fmt(so_far['value'], 'count')} trips a day, "
-        f"{charts.fmt(abs(growth), 'percent')} {direction} the same months of 2025. "
-        f"{drop['name']} 2025 hit hardest, down {points(abs(drop['value']))}.",
-    )
+    charts.takeaway("Seasons", "Trips across the year: demand by month since 2023, "
+                    "and the change on each holiday.")
     charts.kpi_row([
         {"label": "2026 trips per day", "value": so_far["value"], "kind": "count",
          "delta": change(so_far["value"], so_far["compared_with"]),
@@ -393,8 +361,7 @@ def seasons_summary(so_far: pd.Series, busiest: pd.Series, drop: pd.Series) -> N
 def seasons_months(months: pd.DataFrame, busiest: pd.Series) -> None:
     """Question 7: average trips per day by month, one line per year."""
     charts.headline(
-        f"{busiest['name']} was the busiest month of 2025: "
-        f"{charts.fmt(busiest['value'], 'count')} trips a day",
+        "Average trips per day, by month and year",
         f"Average trips per day by month | Jan 2023 - Sep 2026 ({len(months)} months)",
     )
     lines = months.assign(
@@ -408,7 +375,7 @@ def seasons_months(months: pd.DataFrame, busiest: pd.Series) -> None:
 def seasons_holidays(holidays: pd.DataFrame, drop: pd.Series) -> None:
     """Question 8: each holiday against the same weekday that month, by year."""
     charts.headline(
-        f"{drop['name']} 2025 emptied the streets: trips fell {points(abs(drop['value']))}",
+        "Change in trips on each holiday vs. the same weekday that month",
         "Change in trips on each holiday against the same weekday that month | "
         f"{period_words(metrics.DATA_START, metrics.DATA_END)} | blank = not yet in the data",
     )
@@ -419,7 +386,7 @@ def seasons_holidays(holidays: pd.DataFrame, drop: pd.Series) -> None:
     table(rows.rename_axis("Holiday").reset_index(), {})
 
 
-# ---- Screen 4: Money --------------------------------------------------------
+# ---- Screen 4: Revenue ------------------------------------------------------
 
 
 def house(column: pd.Series, kind: str) -> pd.Series:
@@ -450,13 +417,7 @@ def money_summary(filters: tuple, by_type: pd.DataFrame) -> None:
     tiles = load("money_tiles", *filters).set_index("tile")
     total, best, largest = (tiles.loc[t] for t in
                             ("Total revenue", "Best per trip hour", "Largest share"))
-    best_share = charts.fmt(by_type.set_index("trip_type").loc[best["name"], "share"], "percent")
-    if best["name"] == largest["name"]:
-        contrast = f"and bring in the most money too: {best_share} of revenue."
-    else:
-        contrast = f"but they're only {best_share} of revenue."
-    charts.takeaway("What pays", f"{IN_WORDS[best['name']].capitalize()} pay "
-                    f"{charts.fmt(best['value'], 'cents')} per trip hour, {contrast}")
+    charts.takeaway("Revenue", "Revenue by trip type and time band, excluding tips.")
 
     charts.kpi_row([
         {"label": "Total revenue", "value": total["value"], "kind": "money",
@@ -475,8 +436,7 @@ def money_per_hour(filters: tuple, about: str) -> None:
     rates = load("revenue_per_trip_and_hour", *filters)
     best = rates.iloc[0]  # highest revenue per trip hour
     charts.headline(
-        f"{IN_WORDS[best['trip_type']].capitalize()} earn the most per trip hour: "
-        f"{charts.fmt(best['revenue_per_trip_hour'], 'cents')}",
+        "Revenue per trip hour and per trip, by trip type",
         f"Revenue per trip hour and per trip, by trip type, excluding tips | {about}",
     )
     st.info("Counts only time with a rider aboard. It leaves out waiting for fares and "
@@ -494,10 +454,8 @@ def money_per_hour(filters: tuple, about: str) -> None:
 
 def money_shares(by_type: pd.DataFrame, about: str) -> None:
     """Question 9: share of revenue by trip type, then the exact figures."""
-    largest = by_type.iloc[0]
     charts.headline(
-        f"{charts.fmt(largest['share'], 'percent')} of revenue comes from "
-        f"{IN_WORDS[largest['trip_type']]}",
+        "Share of revenue, by trip type",
         f"Share of revenue by trip type, excluding tips | {about}",
     )
     charts.show(charts.ranked_bar(by_type, "trip_type", "share", kind="percent"))
@@ -512,15 +470,13 @@ def money_shares(by_type: pd.DataFrame, about: str) -> None:
 def money_by_band(filters: tuple, about: str) -> None:
     """Question 11: revenue per trip hour by trip type and time band, highest first."""
     by_band = load("revenue_per_trip_hour_by_band", *filters)
-    top = by_band.iloc[0]
     charts.headline(
-        f"Best money on the road: {IN_WORDS[top['trip_type']]}, {top['time_band']}, at "
-        f"{charts.fmt(top['revenue_per_trip_hour'], 'cents')} per trip hour",
+        "Revenue per trip hour, by trip type and time band",
         f"Revenue per trip hour by trip type and time band, excluding tips | {about}",
     )
     table(pd.DataFrame({
         "Trip type": by_band["trip_type"],
-        "Time band": by_band["time_band"],
+        "Time band": by_band["time_band"].map(BAND_NAMES),
         "Revenue per trip hour": house(by_band["revenue_per_trip_hour"], "cents"),
     }), {})
 
@@ -536,7 +492,8 @@ def takeaways() -> None:
     about = f"{period_words(*period)} | All trips"
     st.sidebar.caption(f"Filters: none. Always {about}, as each screen opens.")
     charts.takeaway("Recommendations",
-                    "Ten moves for the dispatch meeting, gathered from every screen.")
+                    "Our insights from working with the data: ten moves, gathered from "
+                    "every screen.")
 
     top_row, bottom_row = st.columns(2), st.columns(2)
     with top_row[0]:
@@ -546,7 +503,7 @@ def takeaways() -> None:
     with bottom_row[0]:
         move_card("Seasons", "Busy months, dead days", takeaways_seasons())
     with bottom_row[1]:
-        move_card("Money", "What pays", takeaways_money(period))
+        move_card("Revenue", "Revenue", takeaways_money(period))
 
 
 def move_card(screen: str, name: str, moves: list[tuple[str, str]]) -> None:
@@ -570,11 +527,11 @@ def takeaways_when(filters: tuple, about: str) -> list[tuple[str, str]]:
     slow = speeds.loc[speeds["speed_mph"].idxmin()]
     return [
         (f"Add cabs {top['day']} {top['clock']} ({charts.fmt(top['avg_trips'], 'decimal')} "
-         f"trips an hour). Cut them {low['day']} {low['clock']} "
+         f"trips per hour). Cut them {low['day']} {low['clock']} "
          f"({charts.fmt(low['avg_trips'], 'decimal')}).",
          f"Busiest and quietest hour of the week, average trips | {about}"),
         (f"Build shifts around the peaks: weekdays {peak['Weekday'].clock} "
-         f"({charts.fmt(peak['Weekday'].avg_trips, 'decimal')} trips an hour), "
+         f"({charts.fmt(peak['Weekday'].avg_trips, 'decimal')} trips per hour), "
          f"weekends {peak['Weekend'].clock} "
          f"({charts.fmt(peak['Weekend'].avg_trips, 'decimal')}).",
          f"Peak hour on a weekday and on a weekend day | {about}"),
@@ -594,7 +551,7 @@ def takeaways_where(filters: tuple, about: str) -> list[tuple[str, str]]:
         (f"Wait in {top['name']} first: {share} of trips start there.",
          f"Top pickup zone, share of all pickups | {about}"),
         (f"Weekday evenings, 4-8pm: wait in {wait['zone_name']}, "
-         f"{charts.fmt(wait['avg_trips'], 'decimal')} trips a day.",
+         f"{charts.fmt(wait['avg_trips'], 'decimal')} trips per day.",
          f"Top pickup zone, average trips per day | {about} | Weekdays 4-8pm"),
         (f"Busiest route: {route['pickup_zone_name']} to {route['dropoff_zone_name']}, "
          f"{charts.fmt(route['trips'], 'count')} trips.",
@@ -609,7 +566,7 @@ def takeaways_seasons() -> list[tuple[str, str]]:
     drop = tiles.loc["Biggest holiday drop of 2025"]
     return [
         (f"Staff up for {busiest['name']}: 2025's busiest month, "
-         f"{charts.fmt(busiest['value'], 'count')} trips a day.",
+         f"{charts.fmt(busiest['value'], 'count')} trips per day.",
          "Average trips per day by month, 2025"),
         (f"Run fewer cabs on {drop['name']}: trips fell {points(abs(drop['value']))} in 2025.",
          "Change in trips against the same weekday that month, 2025"),
@@ -651,12 +608,9 @@ def cover() -> None:
 # The app opens on the cover, then the recommendations (what to do, in one place);
 # then every screen in design.md's order, as the evidence behind them.
 SCREENS = {"The brief": cover, "Recommendations": takeaways, "When": when, "Where": where,
-           "Seasons": seasons, "Money": money}
+           "Seasons": seasons, "Revenue": money}
 
 db.get_engine()  # a connection problem shows at once, even on the cover
-logo_spot = st.sidebar.container()
+st.sidebar.image(str(brand.LOGO), width=150)
 chosen_screen = st.sidebar.radio("Screens", list(SCREENS), key="screen")
-if chosen_screen != "The brief":  # the cover has its own, larger
-    with logo_spot:
-        st.image(str(brand.LOGO), width=150)
 SCREENS[chosen_screen]()

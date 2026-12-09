@@ -68,7 +68,7 @@ def test_the_cover_leads_to_the_takeaways():
 
 def test_takeaways_link_to_every_screen():
     labels = [b.label for b in screen6().button]
-    for screen in ("When", "Where", "Seasons", "Money"):
+    for screen in ("When", "Where", "Seasons", "Revenue"):
         assert any(screen in label for label in labels), screen
 
 

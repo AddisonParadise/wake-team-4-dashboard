@@ -29,9 +29,9 @@ Agreed with the Design Lead on 2026-12-07. Question numbers are those in
 | 2. Where | 6. Top routes | Table with trips and share | Each route needs both numbers | |
 | 3. Seasons | 7. Trips per day by month | One line per year; 2025, the latest full year, highlighted with its peak labeled | Same month compared across years | 2026 trips per day (same months of 2025); Busiest month of 2025 (2025 average); Biggest holiday drop of 2025 (normal same weekday) |
 | 3. Seasons | 8. Holiday effect | Table, holidays by year | All 22 holiday dates easy to look up | |
-| 4. Money | 10. Revenue per trip and per trip hour | Two sets of ranked bars, side by side | Which trips pay best for the time | Total revenue (year earlier); Best revenue per trip hour (average of all trips); Largest revenue share (year earlier) |
-| 4. Money | 9. Revenue by trip type | Ranked percentage bars, plus a 3-row table | Shares, with trip counts and dollars | |
-| 4. Money | 11. Revenue per trip hour by time band | 12-row table, highest pay first | Exact values, as the spec requires | |
+| 4. Revenue | 10. Revenue per trip and per trip hour | Two sets of ranked bars, side by side | Which trips pay best for the time | Total revenue (year earlier); Best revenue per trip hour (average of all trips); Largest revenue share (year earlier) |
+| 4. Revenue | 9. Revenue by trip type | Ranked percentage bars, plus a 3-row table | Shares, with trip counts and dollars | |
+| 4. Revenue | 11. Revenue per trip hour by time band | 12-row table, highest pay first | Exact values, as the spec requires | |
 | Recommendations (after the cover) | 2, 3, 14, 4, 5, 6, 7, 8, 10, 11: the move each one recommends | Four boxes of headlines (When, Where, Seasons, Money), each with a button to its screen; no charts, tiles or filters | What to do, in one place, before the evidence | |
 
 Recommendations was added in Make it yours (2026-12-08). It always shows the
@@ -45,8 +45,10 @@ app will compute. Every headline is computed from the data, so its wording
 changes with the filters.
 
 Since Make it yours, the sidebar lists The brief and Recommendations above the
-four screens, and the headlines are worded more plainly than drawn below
-(same numbers); the app is the reference for exact wording.
+four screens, and the Money screen is called Revenue. In the final pass the
+section headlines became plain descriptions of each chart ("Average trips per
+hour, by day and hour"), not the takeaway sentences drawn below; only
+Recommendations states takeaways. The app is the reference for exact wording.
 
 #### Recommendations: what to do, in one place
 
@@ -311,6 +313,15 @@ moves the other screens recommend, in one place, each with a button to the
 evidence. Dana brings this to a dispatch meeting; it is the page we would
 want open in that room.
 
+In the final pass we drew a line between the evidence and our advice. Every
+other screen now states plainly what each chart shows and leaves the reading
+to Dana's team, who know their own drivers and staffing better than our data
+can. Our insights from working with the data stay together on
+Recommendations. We also renamed Money to Revenue, gave the time bands names
+(Morning Rush, Midday, Evening Rush, Nighttime), widened the gray range on the
+speed map so neighboring hours are easy to tell apart, split weekdays from
+the weekend on both heat maps, and let the zone map be dragged and zoomed.
+
 ---
 
 ## Style rules
@@ -321,7 +332,8 @@ change, with this file updated in the same commit.
 
 ### Page
 
-- Each screen opens with one sentence stating the main takeaway, then a row
+- Each screen opens with its name (When, Where, Seasons, Revenue) and one
+  plain sentence saying what the screen covers, then a row
   of three or four headline numbers (`charts.kpi_row`), each shown against a
   comparison: last year, a target, or the average.
 - Then one section per framed question, in the order the stakeholder's
@@ -345,22 +357,27 @@ change, with this file updated in the same commit.
 
 | The question compares | Chart | Helper |
 |---|---|---|
-| Items ranked by size | Horizontal bars drawn as roads, largest at the top; a cab at the end of each road, or just past it on a short road so it never hides the length | `charts.ranked_bar` |
+| Items ranked by size | Horizontal bars drawn as roads, largest at the top; a cab at the end of the largest road only, the others plain | `charts.ranked_bar` |
 | Change over time | A line | `charts.trend_line` |
 | Shares of a whole (up to five parts) | Horizontal bars of percentages, not a pie | `charts.ranked_bar(kind="percent")` |
 | Exact values someone will look up | A table | `st.dataframe` |
-| Every day of the week by every hour | A heat map, darker for more, pale through cab yellow to asphalt (for speed, gray, darker for slower) | `charts.heat_map` |
+| Every day of the week by every hour | A heat map, darker for more, pale through cab yellow to asphalt (for speed, gray from near-white to near-black in even steps, darker for slower); a gap between Friday and Saturday separates weekdays from the weekend | `charts.heat_map` |
 | A few groups over time | One line per group, the one the headline is about in the accent | `charts.compare_lines` |
-| Places | A zone map, darker for more, the busiest zone labeled | `charts.zone_map` |
+| Places | A zone map, darker for more, the busiest zone labeled on the map itself; the reader can drag it and use zoom buttons (the scroll wheel still scrolls the page) | `charts.zone_map` |
 
 Anything else (a distribution, two measures against each other): agree on
 the chart with the team before building it, and add a row here.
 
 ### Words
 
-- Every section's headline states its takeaway with the number, computed
-  from the data: "The South earns 35% of sales", not "Sales by region"
-  (`charts.headline`).
+- Every section's headline says plainly what the chart shows: "Average
+  trips per hour, by day and hour", not a takeaway such as "Thursday 5pm is
+  as busy as it gets" (`charts.headline`). The stakeholders read the data and
+  make their own decisions; we have no staffing data, so the screens do not
+  tell them what to do. Our takeaways live on Recommendations only.
+- Time bands go by name with their hours: Morning Rush (6am-10am), Midday
+  (10am-4pm), Evening Rush (4pm-8pm), Nighttime (8pm-6am).
+- Units read "per": trips per day, trips per hour.
 - Under the headline, one caption: the metric, its period, and its filters,
   as `spec.md` defines them.
 - Labels in plain words, never column names: "Revenue", not
@@ -395,7 +412,7 @@ From Make it yours: the dashboard looks like a New York yellow cab.
 - Page: cream paper (#FFFDF7) and ink text, with a checker-cab door stripe
   across the top.
 - Sidebar: cab yellow with an ink edge; the banana logo at the top of every
-  screen but the cover, which has its own, larger. The logo is also the
+  screen, the cover included (the cover also has its own, larger). The logo is also the
   browser tab's icon.
 - Type: Overpass, drawn from American road signs, for text and numbers;
   Alfa Slab One, like the logo's painted lettering, for titles.
