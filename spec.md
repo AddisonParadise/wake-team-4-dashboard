@@ -130,6 +130,8 @@ Values were read from the database on 2026-11-30 and recomputed on 2026-12-02 wi
 - **AC-20** (question 13): Given the 12-month range and Trip type All trips, when the reader switches Map shows to Drop-offs, then the map totals 502,568 trips, zone 75 (East Harlem South) is the darkest with 30,067, the merged Corona area shows 1,870, and no other figure on screen 2 changes.
 - **AC-21** (question 14): Given the 12-month range and Trip type All trips, when the reader opens screen 1, then the speed view has 168 slots, the slowest is Wednesday 4pm at 9.6 mph, the fastest is Wednesday 4am at 20.6 mph, and Thursday 5pm shows 9.8 mph.
 - **AC-22** (question 14): Given the 12-month range and Trip type Airport, when the reader opens screen 1, then Thursday 5pm shows 16.3 mph, and the one slot with no airport trips shows blank rather than 0.
+- **AC-23** (question 5): Given the 12-month range, Trip type All trips, Day type Weekday and Time band Evening Rush, when the reader opens screen 2 or Recommendations, then every time band on screen reads by its name with its hours ("Evening Rush (4pm-8pm)", "Morning Rush (6am-10am)"), and no headline or caption shows a bare code such as "4-8pm" or "6-10am".
+- **AC-24** (question 6): Given the 12-month range and Trip type All trips, when the reader opens screen 2, then the Top route tile reads "Top route: East Harlem North to East Harlem South" with 21,312 trips.
 
 ## Out of scope
 
