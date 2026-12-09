@@ -32,12 +32,50 @@ Agreed with the Design Lead on 2026-12-07. Question numbers are those in
 | 4. Money | 10. Revenue per trip and per trip hour | Two sets of ranked bars, side by side | Which trips pay best for the time | Total revenue (year earlier); Best revenue per trip hour (average of all trips); Largest revenue share (year earlier) |
 | 4. Money | 9. Revenue by trip type | Ranked percentage bars, plus a 3-row table | Shares, with trip counts and dollars | |
 | 4. Money | 11. Revenue per trip hour by time band | 12-row table, highest pay first | Exact values, as the spec requires | |
+| Key takeaways (after the cover) | 2, 3, 14, 4, 5, 6, 7, 8, 10, 11: the move each one recommends | Four boxes of headlines (When, Where, Seasons, Money), each with a button to its screen; no charts, tiles or filters | What to do, in one place, before the evidence | |
+
+Key takeaways was added in Make it yours (2026-12-08). It always shows the
+screens' opening view (1 Oct 2025 - 30 Sep 2026, All trips; Seasons over all
+the data), so each move matches the screen it comes from as that screen opens.
 
 ### Drawings
 
 Numbers come from `spec.md` (12-month range, all trips); `#` marks one the
 app will compute. Every headline is computed from the data, so its wording
 changes with the filters.
+
+Since Make it yours, the sidebar lists The brief and Key takeaways above the
+four screens, and the headlines are worded more plainly than drawn below
+(same numbers); the app is the reference for exact wording.
+
+#### Key takeaways: what to do, in one place
+
+```text
++----------------------+------------------------------------------------------------------------------------+
+| SCREENS              | KEY TAKEAWAYS                                                                      |
+|   The brief          | Ten moves for the dispatch meeting, gathered from every screen.                    |
+| > Key takeaways      |                                                                                    |
+|   When               | +---------------------------------------+ +-------------------------------------+  |
+|   Where              | | WHEN TO ROLL                          | | WHERE TO WAIT                       |  |
+|   Seasons            | | ## Add cabs Thursday 5pm (132.9 trips | | ## Wait in East Harlem North first: |  |
+|   Money              | | an hour). Cut them Tuesday 3am (2.7). | | 26.6% of trips start there.         |  |
+|                      | | caption: what it measures | period    | | ## Weekday evenings, 4-8pm: wait in |  |
+| Filters: none.       | | ## Build shifts around the peaks:     | | East Harlem North, 84.8 trips a day.|  |
+| Always 1 Oct 2025 -  | | weekdays 5pm (122.1), weekends 4pm    | | ## Busiest route: East Harlem North |  |
+| 30 Sep 2026 | All    | | ## Allow extra time Wednesday 4pm:    | | to East Harlem South, 21,312 trips. |  |
+| trips.               | | traffic crawls at 9.6 miles per hour  | |                                     |  |
+|                      | | [See When ->]                         | | [See Where ->]                      |  |
+|                      | +---------------------------------------+ +-------------------------------------+  |
+|                      | +---------------------------------------+ +-------------------------------------+  |
+|                      | | BUSY MONTHS, DEAD DAYS                | | WHAT PAYS                           |  |
+|                      | | ## Staff up for May: 2025's busiest   | | ## Chase airport trips: $119.88 per |  |
+|                      | | month, 1,701 trips a day.             | | trip hour, more than any other type.|  |
+|                      | | ## Run fewer cabs on Christmas: trips | | ## Best paying window: airport      |  |
+|                      | | fell 61.6% in 2025.                   | | trips, 6-10am, at $134.20.          |  |
+|                      | | [See Seasons ->]                      | | [See Money ->]                      |  |
+|                      | +---------------------------------------+ +-------------------------------------+  |
++----------------------+------------------------------------------------------------------------------------+
+```
 
 #### Screen 1. When: demand and speed by day and hour
 
@@ -254,7 +292,24 @@ review of #32.)
 
 ## Make it yours
 
-<What your team made its own, and why, in a few sentences, in your own words. Written at the end of /dashkit:make-it-yours.>
+*Draft for the team to reword (Alex, 2026-12-08).*
+
+We made the dashboard look like what it is about: a New York yellow cab.
+The sidebar is cab yellow, a checker stripe runs across the top, the
+number tiles read like a fare meter, and the ranked bars are roads with a
+cab driving to each value. The fonts come from road signs and painted cab
+lettering, and our banana logo rides on the cover, every screen and the
+browser tab. We kept the numbers honest: a road is exactly as long as its
+value, and yellow never tells two items apart on its own.
+
+We rewrote the headlines the way a dispatcher would say them, not the way a
+report would, and the app now opens on Dana's brief, word for word, so
+every viewer starts from the question we were asked.
+
+Last, we added a Key takeaways screen straight after the cover: the ten
+moves the other screens recommend, in one place, each with a button to the
+evidence. Dana brings this to a dispatch meeting; it is the page we would
+want open in that room.
 
 ---
 
@@ -279,17 +334,22 @@ change, with this file updated in the same commit.
 - The cover page, where the app opens, is the exception to the rules above:
   it shows the database's name and the stakeholder brief, word for word, and
   needs no takeaway, headline numbers, or filters. How it looks is the
-  team's, from Make it yours.
+  team's, from Make it yours. It has two buttons: See when to roll
+  (the main one) and See the key takeaways.
+- Key takeaways is the second exception: one opening sentence, then the
+  moves the other screens recommend, as headlines with captions, in four
+  boxes. No headline numbers, charts or filters; each move is reconciled
+  like any other number on screen.
 
 ### Choosing a chart
 
 | The question compares | Chart | Helper |
 |---|---|---|
-| Items ranked by size | Horizontal bars, largest at the top | `charts.ranked_bar` |
+| Items ranked by size | Horizontal bars drawn as roads, largest at the top; a cab at the end of each road, or just past it on a short road so it never hides the length | `charts.ranked_bar` |
 | Change over time | A line | `charts.trend_line` |
 | Shares of a whole (up to five parts) | Horizontal bars of percentages, not a pie | `charts.ranked_bar(kind="percent")` |
 | Exact values someone will look up | A table | `st.dataframe` |
-| Every day of the week by every hour | A heat map, darker for more (for speed, darker for slower) | `charts.heat_map` |
+| Every day of the week by every hour | A heat map, darker for more, pale through cab yellow to asphalt (for speed, gray, darker for slower) | `charts.heat_map` |
 | A few groups over time | One line per group, the one the headline is about in the accent | `charts.compare_lines` |
 | Places | A zone map, darker for more, the busiest zone labeled | `charts.zone_map` |
 
@@ -317,12 +377,35 @@ the chart with the team before building it, and add a row here.
 
 ### Color
 
-- One accent color for what the headline is about; neutral gray for
-  everything else; red only for a loss or a miss.
+- One accent color, asphalt black (#23221F), for what the headline is
+  about; worn-asphalt gray (#8E8B84) for everything else; red (#B23B3B)
+  only for a loss or a miss.
+- Cab yellow (#FFC520) is paint on top: the centre line on the accent road,
+  the sidebar, the fare-meter digits. It is never the only thing telling two
+  items apart, since it is too pale on white.
 - A category keeps the same color on every chart.
 - Color never carries a meaning alone: the headline or a label says it too.
-- Nothing decorative: no 3-D, no background images, gridlines only where
-  reading a value needs them.
+- Decoration belongs to the cab look (below), never to the data: no 3-D, no
+  background images, gridlines only where reading a value needs them.
+
+### The cab look
+
+From Make it yours: the dashboard looks like a New York yellow cab.
+
+- Page: cream paper (#FFFDF7) and ink text, with a checker-cab door stripe
+  across the top.
+- Sidebar: cab yellow with an ink edge; the banana logo at the top of every
+  screen but the cover, which has its own, larger. The logo is also the
+  browser tab's icon.
+- Type: Overpass, drawn from American road signs, for text and numbers;
+  Alfa Slab One, like the logo's painted lettering, for titles.
+- Number tiles: a fare meter's black window with yellow digits.
+- Notes (`st.info`) in cab cream, not blue.
+- Cover: a yellow banner with the logo and the database's name over a
+  checker edge, then the brief as a letter on white paper, word for word.
+- Where it lives: colors and fonts in `.streamlit/config.toml`; artwork and
+  page styling in `dashboard/brand.py`; chart rules in `dashboard/charts.py`.
+  Change them together, and this file in the same commit.
 
 ### When there is nothing to show
 
