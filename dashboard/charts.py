@@ -283,6 +283,7 @@ def heat_map(
 
 def zone_map(
     df: pd.DataFrame, zones: dict, zone_id: str, label: str, value: str,
+    dot_says: str = "Most trips",
 ) -> go.Figure:
     """Trips by taxi zone, darker for more, with the busiest zone labeled.
 
@@ -322,9 +323,24 @@ def zone_map(
     # go in the caption, where they are easy to read (map text cannot be).
     top = df.loc[df[value].idxmax()]
     lon, lat = _middle(areas[int(top[zone_id])])
+    dot = f"{dot_says}: {top[label]}, {fmt(top[value], 'count')}"
+    # Hovering a zone names it, with its count: an unseen point in each zone's
+    # middle carries the label (the shaded areas alone do not answer hover).
+    rest = df[df[zone_id] != top[zone_id]]
+    rest = rest[rest[zone_id].astype(int).isin(areas)]
+    middles = [_middle(areas[int(z)]) for z in rest[zone_id]]
+    fig.add_trace(go.Scattermap(
+        lon=[m[0] for m in middles], lat=[m[1] for m in middles], mode="markers",
+        marker={"size": 22, "color": "rgba(0,0,0,0)"},
+        customdata=rest[[label, value]],
+        hovertemplate="%{customdata[0]}: %{customdata[1]:,.0f}<extra></extra>",
+    ))
     for size, color in ((18, TEXT), (11, YELLOW)):
-        fig.add_trace(go.Scattermap(lon=[lon], lat=[lat], mode="markers", hoverinfo="skip",
-                                    marker={"size": size, "color": color}))
+        fig.add_trace(go.Scattermap(lon=[lon], lat=[lat], mode="markers",
+                                    marker={"size": size, "color": color},
+                                    hovertemplate=f"Yellow dot = {dot}<extra></extra>"))
+    fig.update_layout(hoverlabel={"bgcolor": "#FFFDF7", "bordercolor": TEXT,
+                                  "font": {"color": TEXT, "size": 14, "family": FONT}})
     fig.update_layout(dragmode="pan", map={"style": PAPER_MAP, "zoom": zoom, "center": center})
     return _house(fig, height=730)
 

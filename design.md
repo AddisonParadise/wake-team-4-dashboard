@@ -44,8 +44,8 @@ Numbers come from `spec.md` (12-month range, all trips); `#` marks one the
 app will compute. Every headline is computed from the data, so its wording
 changes with the filters.
 
-Since Make it yours, the sidebar lists The brief first and Recommendations
-last, after the four screens, and the Money screen is called Revenue. In the final pass the
+Since Make it yours, the sidebar lists The brief first, then the four screens,
+with Recommendations as a button at the foot of the sidebar, and the Money screen is called Revenue. In the final pass the
 section headlines became plain descriptions of each chart ("Average trips per
 hour, by day and hour"), not the takeaway sentences drawn below; only
 Recommendations states takeaways. The app is the reference for exact wording.
@@ -308,7 +308,7 @@ We rewrote the headlines the way a dispatcher would say them, not the way a
 report would, and the app now opens on Dana's brief, word for word, so
 every viewer starts from the question we were asked.
 
-Last, we added a Recommendations screen (now last in the sidebar): the ten
+Last, we added a Recommendations screen (a button at the foot of the sidebar): the ten
 moves the other screens recommend, in one place, each with a button to the
 evidence. Dana brings this to a dispatch meeting; it is the page we would
 want open in that room.
@@ -363,7 +363,7 @@ change, with this file updated in the same commit.
 | Exact values someone will look up | A table | `st.dataframe` |
 | Every day of the week by every hour | A heat map, darker for more, pale through cab yellow to asphalt (for speed, gray from near-white to near-black in even steps, darker for slower); a gap between Friday and Saturday separates weekdays from the weekend | `charts.heat_map` |
 | A few groups over time | One line per group, the one the headline is about in the accent | `charts.compare_lines` |
-| Places | A zone map, darker for more, the busiest zone marked with a yellow dot that stays on its zone, named with its count in the caption; the reader can drag it, scroll or pinch to zoom, and double-click to reset | `charts.zone_map` |
+| Places | A zone map, darker for more, the busiest zone marked with a yellow dot that stays on its zone; hovering any zone shows its name and count, and hovering the dot reads "Yellow dot = Most pickups (or drop-offs): zone, count"; the reader can drag it, scroll or pinch to zoom, and double-click to reset | `charts.zone_map` |
 
 Anything else (a distribution, two measures against each other): agree on
 the chart with the team before building it, and add a row here.
@@ -413,9 +413,10 @@ From Make it yours: the dashboard looks like a New York yellow cab.
   across the top.
 - Sidebar: cab yellow with an ink edge; a small banana logo at the top of
   every screen, the cover included (the cover also has its own, larger).
-  Screens are listed as full-width tabs, the open one in ink with yellow
-  letters: The brief, When, Where, Seasons, Revenue, then Recommendations
-  last, after the evidence. The logo is also the
+  Screens are listed as full-width buttons with centered names and no radio
+  dot, the open one in ink with yellow letters: The brief, When, Where,
+  Seasons, Revenue. Recommendations is its own "Our recommendations" button
+  at the foot of the sidebar, below the filters, after the evidence. The logo is also the
   browser tab's icon.
 - Type: Overpass, drawn from American road signs, for text and numbers;
   Alfa Slab One, like the logo's painted lettering, for titles.

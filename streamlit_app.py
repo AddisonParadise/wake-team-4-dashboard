@@ -247,10 +247,10 @@ def where_map(filters: tuple, about: str) -> None:
         charts.headline(
             f"{map_shows} by taxi zone",
             f"Trips by taxi zone | {about} | darker = more trips, each step ten times the last"
-            f" | yellow dot = most {map_shows.lower()}: {areas.iloc[0]['name']}, "
-            f"{charts.fmt(areas.iloc[0]['trips'], 'count')} | scroll to zoom, drag to move",
+            " | hover a zone for its name; scroll to zoom, drag to move",
         )
-    charts.show(charts.zone_map(areas, zone_outlines(), "zone_id", "name", "trips"), zoomable=True)
+    charts.show(charts.zone_map(areas, zone_outlines(), "zone_id", "name", "trips",
+                                dot_says=f"Most {map_shows.lower()}"), zoomable=True)
 
 
 def where_top_zones(filters: tuple, about: str) -> None:
@@ -614,5 +614,10 @@ SCREENS = {"The brief": cover, "When": when, "Where": where, "Seasons": seasons,
 
 db.get_engine()  # a connection problem shows at once, even on the cover
 st.sidebar.image(str(brand.LOGO), width=80)
-chosen_screen = st.sidebar.radio("Screens", list(SCREENS), key="screen")
+chosen_screen = st.sidebar.radio("Screens", list(SCREENS), key="screen", width="stretch")
 SCREENS[chosen_screen]()
+# Recommendations sits at the foot of the sidebar, below any filters: the data
+# comes first. (The Screens list keeps it as its hidden last choice.)
+st.sidebar.button("Our recommendations", key="to_recommendations", on_click=go_to,
+                  args=("Recommendations",), icon=":material/checklist:",
+                  type="primary" if chosen_screen == "Recommendations" else "secondary")
