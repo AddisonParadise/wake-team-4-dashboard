@@ -20,13 +20,23 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
+from dashboard import brand
+
 # The accent marks what the headline is about; everything else is neutral.
 # Red is kept for a loss or a miss. The accent matches primaryColor in
 # .streamlit/config.toml.
-ACCENT = "#1F5FA8"
-NEUTRAL = "#B4BAC1"
+# The accent is fresh asphalt and the neutral is worn asphalt; cab yellow is the
+# paint on top, never the only thing telling two items apart (it is too pale on white).
+ACCENT = brand.INK
+NEUTRAL = "#8E8B84"
+YELLOW = brand.YELLOW
 NEGATIVE = "#B23B3B"
-TEXT = "#1F2933"
+TEXT = brand.INK
+# A map with nothing on it but the page color.
+PAPER_MAP = {"version": 8, "sources": {}, "layers": [
+    {"id": "page", "type": "background", "paint": {"background-color": "#FFFDF7"}}]}
+FONT = "Overpass, sans-serif"
+DEMAND = [[0, "#FFF0C4"], [0.5, YELLOW], [1, ACCENT]]  # pale, cab yellow, asphalt
 
 # d3 formats for chart labels, Python formats for headline numbers. Money
 # under $10 keeps its cents: a $5.65 average order must not read as $6.
@@ -51,9 +61,10 @@ def _text(words: str) -> str:
     return words.replace("$", "\\$")
 
 
-def takeaway(sentence: str) -> None:
-    """The one sentence a screen opens with."""
-    st.header(_text(sentence))
+def takeaway(name: str, sentence: str) -> None:
+    """A screen's name, then the one sentence it opens with."""
+    st.title(name, anchor=False)
+    st.header(_text(sentence), anchor=False)
 
 
 def headline(takeaway: str, note: str = "") -> None:
@@ -62,7 +73,7 @@ def headline(takeaway: str, note: str = "") -> None:
     takeaway: the answer, with its number ("The South earns 35% of sales").
     note: the metric, its period, and its filters, from the spec.
     """
-    st.subheader(_text(takeaway))
+    st.subheader(_text(takeaway), anchor=False)
     if note:
         st.caption(_text(note))
 
@@ -111,7 +122,9 @@ def ranked_bar(
     highlight: str | None = None,
     top: int = 10,
 ) -> go.Figure:
-    """Items ranked by size: horizontal bars, largest at the top.
+    """Items ranked by size: horizontal bars drawn as roads, largest at the top.
+
+    The road is exactly as long as the value, with a cab's nose at its end.
 
     The highlighted item (the largest, unless named) gets the accent color;
     the rest stay neutral. Each bar carries its value, so the chart needs no
@@ -124,14 +137,34 @@ def ranked_bar(
     fig = px.bar(data, x=value, y=label, orientation="h")
     fig.update_traces(
         marker_color=colors,
-        texttemplate=f"%{{x:{d3}}}",
-        textposition="outside",
-        cliponaxis=False,
         hovertemplate=f"%{{y}}: %{{x:{d3}}}<extra></extra>",
     )
-    fig.update_yaxes(categoryorder="total ascending", title=None)
-    fig.update_xaxes(visible=False, rangemode="tozero")
-    return _house(fig, height=max(240, 34 * len(data) + 60))
+    longest, row = float(data[value].max()), 64  # row: pixels per bar
+    road, cab = 30 / row, 32 / row  # heights, as shares of a row
+    shared = {"xref": "x", "yref": "y", "yanchor": "middle", "layer": "above",
+              "sizing": "stretch"}
+    for name, amount in zip(data[label], data[value].astype(float)):
+        lines = (ACCENT, YELLOW) if name == focus else (NEUTRAL, "#FFFFFF")
+        fig.add_layout_image(source=brand.road(*lines), x=0, y=name, xanchor="left",
+                             sizex=amount, sizey=road, **shared)
+        # On a road too short to hold it, the cab would hide the road's length,
+        # so it has just driven off the end instead.
+        short = amount < 0.22 * longest
+        fig.add_layout_image(source=brand.CAB_AT_START if short else brand.CAB_AT_END,
+                             x=amount, y=name, xanchor="left" if short else "right",
+                             sizex=longest, sizey=cab, **shared)
+        fig.add_annotation(x=amount, y=name, showarrow=False, xanchor="left",
+                           xshift=cab * row * brand.CAB_ASPECT + 6 if short else 6,
+                           text=f"<b>{fmt(amount, _kind(kind, longest))}</b>")
+        # Names sit above the roads, so the roads get the chart's full width.
+        fig.add_annotation(x=0, y=name, showarrow=False, xanchor="left", yanchor="bottom",
+                           yshift=15, xshift=-3, text=name)
+    fig.update_yaxes(categoryorder="total ascending", title=None, showticklabels=False,
+                     showgrid=False, range=[-0.35, len(data) - 0.3])
+    fig.update_xaxes(visible=False, range=[0, longest * 1.22 or 1])
+    fig.update_layout(bargap=1 - road)
+    return _house(fig, height=row * len(data) + 10).update_layout(
+        margin={"l": 4, "r": 0, "t": 5, "b": 5})
 
 
 def trend_line(df: pd.DataFrame, date: str, value: str, kind: str = "money") -> go.Figure:
@@ -149,7 +182,7 @@ def trend_line(df: pd.DataFrame, date: str, value: str, kind: str = "money") -> 
         showarrow=False, xanchor="left", xshift=8, font={"color": ACCENT, "size": 14},
     )
     fig.update_xaxes(title=None, showgrid=False)
-    fig.update_yaxes(title=None, tickformat=d3, gridcolor="#ECEEF1")
+    fig.update_yaxes(title=None, tickformat=d3, gridcolor="#EDE6D3")
     return _house(fig, height=320)
 
 
@@ -164,48 +197,69 @@ def compare_lines(
     """
     d3 = _D3[_kind(kind, df[value].abs().max())]
     fig = go.Figure()
+    # Where each line's name goes: pixels up or down, so close neighbors do not overlap.
+    ends = sorted(((data[x].iloc[-1], data[value].iloc[-1], name)
+                   for name, data in df.groupby(group, sort=False)), key=lambda end: end[1])
+    nudge = {name: 0 for _, _, name in ends}
+    for (x_low, low, below), (x_high, high, above) in zip(ends, ends[1:]):
+        if x_low == x_high and high - low < 0.07 * df[value].max():
+            nudge[below], nudge[above] = nudge[below] - 9, nudge[above] + 9
     for name, data in df.groupby(group, sort=False):
         focus = name == highlight
         color = ACCENT if focus else NEUTRAL
-        words = ACCENT if focus else "#66707A"
+        words = ACCENT if focus else "#6B6860"
         fig.add_scatter(
             x=data[x], y=data[value], mode="lines", name=str(name),
-            line={"color": color, "width": 3 if focus else 2},
+            line={"color": color, "width": 8 if focus else 2.5},
             hovertemplate=f"{name}, %{{x}}: %{{y:{d3}}}<extra></extra>",
         )
+        if focus:  # the yellow line down the middle of the road
+            fig.add_scatter(
+                x=data[x], y=data[value], mode="lines", name=str(name), hoverinfo="skip",
+                line={"color": YELLOW, "width": 2, "dash": "8px,7px"},
+            )
         last = data.iloc[-1]
         fig.add_annotation(
             x=last[x], y=last[value], text=str(name), showarrow=False,
-            xanchor="left", xshift=8, font={"color": words, "size": 14},
+            xanchor="left", xshift=10,
+            # A line that stops early drops its name below the lines that carry on.
+            yshift=nudge[name] - (0 if len(data) == df[x].nunique() else 14),
+            font={"color": words, "size": 14},
         )
         if name in mark_peaks:
             peak = data.loc[data[value].idxmax()]
+            # With another line close above, the label goes below.
+            gaps = df.loc[df[x] == peak[x], value] - peak[value]
+            crowded = ((gaps > 0) & (gaps < 0.15 * df[value].max())).any()
             fig.add_annotation(
                 x=peak[x], y=peak[value], text=f"{peak[x]}: {fmt(peak[value], kind)}",
-                showarrow=False, yshift=14, font={"color": words, "size": 14},
+                showarrow=False, yshift=-20 if crowded else 18, font={"color": words, "size": 14},
             )
     fig.update_xaxes(
         showgrid=False, categoryorder="array", categoryarray=list(dict.fromkeys(df[x])),
+        ticklabelstandoff=6,
     )
-    fig.update_yaxes(tickformat=_D3["count"], gridcolor="#ECEEF1", rangemode="tozero")
+    fig.update_yaxes(tickformat=_D3["count"], gridcolor="#EDE6D3", rangemode="tozero",
+                     ticklabelstandoff=6)
     return _house(fig, height=340).update_layout(margin={"l": 0, "r": 90, "t": 20, "b": 0})
 
 
 def heat_map(
     df: pd.DataFrame, x: str, y: str, value: str, kind: str = "decimal",
-    shade: str = ACCENT, dark_is_low: bool = False,
+    shade: str | None = None, dark_is_low: bool = False,
 ) -> go.Figure:
     """A grid, darker for more (or, with dark_is_low, for less).
 
     Rows come in the order they are drawn, top first.
 
-    A missing value stays blank. shade is the darkest color.
+    A missing value stays blank. shade is the darkest color; unless named, the
+    grid runs from pale through cab yellow to asphalt.
     """
     across, down = list(dict.fromkeys(df[x])), list(dict.fromkeys(df[y]))
     grid = df.pivot(index=y, columns=x, values=value).loc[down, across]
     fig = go.Figure(go.Heatmap(
         z=grid.to_numpy(dtype=float), x=across, y=down, xgap=2, ygap=2,
-        colorscale=[[0, "#EEF1F4"], [1, shade]], reversescale=dark_is_low, hoverongaps=False,
+        colorscale=[[0, "#F1EFEA"], [1, shade]] if shade else DEMAND, reversescale=dark_is_low, hoverongaps=False,
         colorbar={"thickness": 12, "outlinewidth": 0},
         hovertemplate=f"%{{y}} %{{x}}: %{{z:{_D3[kind]}}}<extra></extra>",
     ))
@@ -242,7 +296,7 @@ def zone_map(
         geojson=outlines, locations=df[zone_id],
         z=[math.log10(max(float(v), 1)) for v in df[value]],
         customdata=df[[label, value]],
-        colorscale=[[0, "#EEF1F4"], [1, ACCENT]], zmin=0,
+        colorscale=DEMAND, zmin=0,
         marker={"line": {"color": "white", "width": 0.5}},
         colorbar={"thickness": 12, "outlinewidth": 0, "title": "Trips",
                   "tickvals": [math.log10(t) for t in ticks],
@@ -258,9 +312,9 @@ def zone_map(
         x=0.5, y=0.5, xref="paper", yref="paper", xshift=right, yshift=up,
         text=f"<b>{top[label]}</b><br>{fmt(top[value], 'count')} trips",
         ax=-130, ay=-40, xanchor="right", align="right",
-        arrowhead=2, arrowcolor=TEXT, bgcolor="white", font={"color": TEXT, "size": 15},
+        arrowhead=2, arrowcolor=TEXT, bgcolor="#FFFDF7", font={"color": TEXT, "size": 15},
     )
-    fig.update_layout(dragmode=False, map={"style": "white-bg", "zoom": zoom, "center": center})
+    fig.update_layout(dragmode=False, map={"style": PAPER_MAP, "zoom": zoom, "center": center})
     return _house(fig, height=730)
 
 
@@ -295,7 +349,7 @@ def _pixels_from(center: dict, point: tuple[float, float], zoom: float) -> tuple
 
 def show(fig: go.Figure) -> None:
     """Put a chart on the page, full width, without the toolbar."""
-    st.plotly_chart(fig, width="stretch", config={
+    st.plotly_chart(fig, width="stretch", theme=None, config={
         "displayModeBar": False, "scrollZoom": False,
     })
 
@@ -309,9 +363,11 @@ def _house(fig: go.Figure, height: int) -> go.Figure:
     fig.update_layout(
         height=height,
         margin={"l": 0, "r": 60, "t": 10, "b": 0},
-        plot_bgcolor="white",
-        paper_bgcolor="white",
-        font={"color": TEXT, "size": 14},
+        plot_bgcolor="rgba(0,0,0,0)",
+        paper_bgcolor="rgba(0,0,0,0)",
+        font={"color": TEXT, "size": 14, "family": FONT},
         showlegend=False,
     )
+    fig.update_xaxes(automargin=True)
+    fig.update_yaxes(automargin=True)
     return fig
