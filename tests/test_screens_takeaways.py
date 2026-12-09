@@ -1,4 +1,4 @@
-"""Make it yours, screen 6: Key takeaways.
+"""Make it yours, screen 6: Recommendations.
 
 Every move the other screens recommend, on one screen, at their opening
 filters: 1 Oct 2025 - 30 Sep 2026, All trips. Each number is checked against
@@ -33,8 +33,8 @@ IN_WORDS = {"Airport": "airport trips", "Within Manhattan": "Manhattan trips",
 
 @cache
 def screen6():
-    """Key takeaways at its defaults. Opened inside each test, so a missing screen fails it."""
-    at = open_screen("Key takeaways")
+    """Recommendations at its defaults. Opened inside each test, so a missing screen fails it."""
+    at = open_screen("Recommendations")
     assert not at.error, at.error[0].value
     return at
 
@@ -50,8 +50,8 @@ def best(values: dict):
 def test_takeaways_comes_straight_after_the_cover():
     at = screen6()
     screens = [r for r in at.sidebar.radio if r.label == "Screens"][0]
-    assert list(screens.options[:2]) == ["The brief", "Key takeaways"]
-    assert "Key takeaways" in at.title[0].value
+    assert list(screens.options[:2]) == ["The brief", "Recommendations"]
+    assert "Recommendations" in at.title[0].value
     # No filters here: the sidebar says which period and trips the moves cover.
     note = " ".join(c.value for c in at.sidebar.caption)
     assert "1 Oct 2025 - 30 Sep 2026" in note and "All trips" in note
@@ -59,11 +59,11 @@ def test_takeaways_comes_straight_after_the_cover():
 
 def test_the_cover_leads_to_the_takeaways():
     at = open_screen("The brief")
-    found = [b for b in at.button if "key takeaways" in b.label.lower()]
-    assert found, "The cover has no button to the key takeaways"
+    found = [b for b in at.button if "recommendations" in b.label.lower()]
+    assert found, "The cover has no button to the recommendations"
     found[0].click().run()
     assert not at.exception
-    assert [r for r in at.sidebar.radio if r.label == "Screens"][0].value == "Key takeaways"
+    assert [r for r in at.sidebar.radio if r.label == "Screens"][0].value == "Recommendations"
 
 
 def test_takeaways_link_to_every_screen():

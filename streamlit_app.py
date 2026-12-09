@@ -525,7 +525,7 @@ def money_by_band(filters: tuple, about: str) -> None:
     }), {})
 
 
-# ---- Screen 6: Key takeaways -------------------------------------------------
+# ---- Screen 6: Recommendations ---------------------------------------------
 # Every move the other screens recommend, on one page, at their opening filters,
 # so an operator can see what to do without reading every chart.
 
@@ -535,7 +535,7 @@ def takeaways() -> None:
     filters = (*period, "All trips")
     about = f"{period_words(*period)} | All trips"
     st.sidebar.caption(f"Filters: none. Always {about}, as each screen opens.")
-    charts.takeaway("Key takeaways",
+    charts.takeaway("Recommendations",
                     "Ten moves for the dispatch meeting, gathered from every screen.")
 
     top_row, bottom_row = st.columns(2), st.columns(2)
@@ -643,14 +643,14 @@ def cover() -> None:
     _, left, right, _ = st.columns([1, 1, 1, 1])
     left.button("See when to roll", on_click=go_to, args=("When",), type="primary",
                 icon=":material/local_taxi:", width="stretch")
-    right.button("See the key takeaways", on_click=go_to, args=("Key takeaways",),
+    right.button("See the recommendations", on_click=go_to, args=("Recommendations",),
                  icon=":material/checklist:", width="stretch")
     brand.brief()
 
 
-# The app opens on the cover, then the key takeaways (what to do, in one place);
+# The app opens on the cover, then the recommendations (what to do, in one place);
 # then every screen in design.md's order, as the evidence behind them.
-SCREENS = {"The brief": cover, "Key takeaways": takeaways, "When": when, "Where": where,
+SCREENS = {"The brief": cover, "Recommendations": takeaways, "When": when, "Where": where,
            "Seasons": seasons, "Money": money}
 
 db.get_engine()  # a connection problem shows at once, even on the cover

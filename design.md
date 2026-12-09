@@ -32,9 +32,9 @@ Agreed with the Design Lead on 2026-12-07. Question numbers are those in
 | 4. Money | 10. Revenue per trip and per trip hour | Two sets of ranked bars, side by side | Which trips pay best for the time | Total revenue (year earlier); Best revenue per trip hour (average of all trips); Largest revenue share (year earlier) |
 | 4. Money | 9. Revenue by trip type | Ranked percentage bars, plus a 3-row table | Shares, with trip counts and dollars | |
 | 4. Money | 11. Revenue per trip hour by time band | 12-row table, highest pay first | Exact values, as the spec requires | |
-| Key takeaways (after the cover) | 2, 3, 14, 4, 5, 6, 7, 8, 10, 11: the move each one recommends | Four boxes of headlines (When, Where, Seasons, Money), each with a button to its screen; no charts, tiles or filters | What to do, in one place, before the evidence | |
+| Recommendations (after the cover) | 2, 3, 14, 4, 5, 6, 7, 8, 10, 11: the move each one recommends | Four boxes of headlines (When, Where, Seasons, Money), each with a button to its screen; no charts, tiles or filters | What to do, in one place, before the evidence | |
 
-Key takeaways was added in Make it yours (2026-12-08). It always shows the
+Recommendations was added in Make it yours (2026-12-08). It always shows the
 screens' opening view (1 Oct 2025 - 30 Sep 2026, All trips; Seasons over all
 the data), so each move matches the screen it comes from as that screen opens.
 
@@ -44,17 +44,17 @@ Numbers come from `spec.md` (12-month range, all trips); `#` marks one the
 app will compute. Every headline is computed from the data, so its wording
 changes with the filters.
 
-Since Make it yours, the sidebar lists The brief and Key takeaways above the
+Since Make it yours, the sidebar lists The brief and Recommendations above the
 four screens, and the headlines are worded more plainly than drawn below
 (same numbers); the app is the reference for exact wording.
 
-#### Key takeaways: what to do, in one place
+#### Recommendations: what to do, in one place
 
 ```text
 +----------------------+------------------------------------------------------------------------------------+
-| SCREENS              | KEY TAKEAWAYS                                                                      |
+| SCREENS              | RECOMMENDATIONS                                                                    |
 |   The brief          | Ten moves for the dispatch meeting, gathered from every screen.                    |
-| > Key takeaways      |                                                                                    |
+| > Recommendations    |                                                                                    |
 |   When               | +---------------------------------------+ +-------------------------------------+  |
 |   Where              | | WHEN TO ROLL                          | | WHERE TO WAIT                       |  |
 |   Seasons            | | ## Add cabs Thursday 5pm (132.9 trips | | ## Wait in East Harlem North first: |  |
@@ -306,7 +306,7 @@ We rewrote the headlines the way a dispatcher would say them, not the way a
 report would, and the app now opens on Dana's brief, word for word, so
 every viewer starts from the question we were asked.
 
-Last, we added a Key takeaways screen straight after the cover: the ten
+Last, we added a Recommendations screen straight after the cover: the ten
 moves the other screens recommend, in one place, each with a button to the
 evidence. Dana brings this to a dispatch meeting; it is the page we would
 want open in that room.
@@ -335,8 +335,8 @@ change, with this file updated in the same commit.
   it shows the database's name and the stakeholder brief, word for word, and
   needs no takeaway, headline numbers, or filters. How it looks is the
   team's, from Make it yours. It has two buttons: See when to roll
-  (the main one) and See the key takeaways.
-- Key takeaways is the second exception: one opening sentence, then the
+  (the main one) and See the recommendations.
+- Recommendations is the second exception: one opening sentence, then the
   moves the other screens recommend, as headlines with captions, in four
   boxes. No headline numbers, charts or filters; each move is reconciled
   like any other number on screen.
