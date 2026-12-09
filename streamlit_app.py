@@ -525,6 +525,112 @@ def money_by_band(filters: tuple, about: str) -> None:
     }), {})
 
 
+# ---- Screen 6: Key takeaways -------------------------------------------------
+# Every move the other screens recommend, on one page, at their opening filters,
+# so an operator can see what to do without reading every chart.
+
+
+def takeaways() -> None:
+    period = (as_day(metrics.DEFAULT_START), as_day(metrics.DEFAULT_END))
+    filters = (*period, "All trips")
+    about = f"{period_words(*period)} | All trips"
+    st.sidebar.caption(f"Filters: none. Always {about}, as each screen opens.")
+    charts.takeaway("Key takeaways",
+                    "Ten moves for the dispatch meeting, gathered from every screen.")
+
+    top_row, bottom_row = st.columns(2), st.columns(2)
+    with top_row[0]:
+        move_card("When", "When to roll", takeaways_when(filters, about))
+    with top_row[1]:
+        move_card("Where", "Where to wait", takeaways_where(filters, about))
+    with bottom_row[0]:
+        move_card("Seasons", "Busy months, dead days", takeaways_seasons())
+    with bottom_row[1]:
+        move_card("Money", "What pays", takeaways_money(period))
+
+
+def move_card(screen: str, name: str, moves: list[tuple[str, str]]) -> None:
+    """One screen's moves in a box, each a headline with its note, then a way there."""
+    with st.container(border=True):
+        st.markdown(f"**{name.upper()}**")
+        for move, note in moves:
+            charts.headline(move, note)
+        st.button(f"See {screen}", on_click=go_to, args=(screen,), key=f"see_{screen}",
+                  icon=":material/arrow_forward:")
+
+
+def takeaways_when(filters: tuple, about: str) -> list[tuple[str, str]]:
+    ranked = with_hours(load("busiest_quietest_slots", *filters,
+                             slots=load("avg_trips_per_slot", *filters)))
+    top = ranked[ranked["list"] == "Busiest"].iloc[0]
+    low = ranked[ranked["list"] == "Quietest"].iloc[0]
+    curves = with_hours(load("weekday_weekend_curve", *filters))
+    peak = {row.day_type: row for row in curves[curves["is_peak"]].itertuples()}
+    speeds = with_hours(load("avg_speed_per_slot", *filters))
+    slow = speeds.loc[speeds["speed_mph"].idxmin()]
+    return [
+        (f"Add cabs {top['day']} {top['clock']} ({charts.fmt(top['avg_trips'], 'decimal')} "
+         f"trips an hour). Cut them {low['day']} {low['clock']} "
+         f"({charts.fmt(low['avg_trips'], 'decimal')}).",
+         f"Busiest and quietest hour of the week, average trips | {about}"),
+        (f"Build shifts around the peaks: weekdays {peak['Weekday'].clock} "
+         f"({charts.fmt(peak['Weekday'].avg_trips, 'decimal')} trips an hour), "
+         f"weekends {peak['Weekend'].clock} "
+         f"({charts.fmt(peak['Weekend'].avg_trips, 'decimal')}).",
+         f"Peak hour on a weekday and on a weekend day | {about}"),
+        (f"Allow extra time {slow['day']} {slow['clock']}: traffic crawls at "
+         f"{charts.fmt(slow['speed_mph'], 'decimal')} miles per hour.",
+         f"Slowest hour of the week, average trip speed | {about}"),
+    ]
+
+
+def takeaways_where(filters: tuple, about: str) -> list[tuple[str, str]]:
+    pickups = load("trips_by_zone", *filters, "Pickups")
+    top = load("where_tiles", *filters).iloc[0]
+    share = charts.fmt(top["trips"] / pickups["trips"].sum(), "percent")
+    wait = load("top_pickup_zones_by_band", *filters, "Weekday", "4-8pm").iloc[0]
+    route = load("top_routes", *filters).iloc[0]
+    return [
+        (f"Wait in {top['name']} first: {share} of trips start there.",
+         f"Top pickup zone, share of all pickups | {about}"),
+        (f"Weekday evenings, 4-8pm: wait in {wait['zone_name']}, "
+         f"{charts.fmt(wait['avg_trips'], 'decimal')} trips a day.",
+         f"Top pickup zone, average trips per day | {about} | Weekdays 4-8pm"),
+        (f"Busiest route: {route['pickup_zone_name']} to {route['dropoff_zone_name']}, "
+         f"{charts.fmt(route['trips'], 'count')} trips.",
+         f"Top route, trips | {about}"),
+    ]
+
+
+def takeaways_seasons() -> list[tuple[str, str]]:
+    tiles = load("seasons_tiles", months=load("avg_trips_per_day_by_month"),
+                 holidays=load("holiday_effect")).set_index("tile")
+    busiest = tiles.loc["Busiest month of 2025"]
+    drop = tiles.loc["Biggest holiday drop of 2025"]
+    return [
+        (f"Staff up for {busiest['name']}: 2025's busiest month, "
+         f"{charts.fmt(busiest['value'], 'count')} trips a day.",
+         "Average trips per day by month, 2025"),
+        (f"Run fewer cabs on {drop['name']}: trips fell {points(abs(drop['value']))} in 2025.",
+         "Change in trips against the same weekday that month, 2025"),
+    ]
+
+
+def takeaways_money(period: tuple) -> list[tuple[str, str]]:
+    about = period_words(*period)
+    best = load("revenue_per_trip_and_hour", *period).iloc[0]
+    window = load("revenue_per_trip_hour_by_band", *period).iloc[0]
+    return [
+        (f"Chase {IN_WORDS[best['trip_type']]}: "
+         f"{charts.fmt(best['revenue_per_trip_hour'], 'cents')} per trip hour, "
+         "more than any other trip type.",
+         f"Revenue per trip hour, rider aboard only, excluding tips | {about}"),
+        (f"Best paying window: {IN_WORDS[window['trip_type']]}, {window['time_band']}, "
+         f"at {charts.fmt(window['revenue_per_trip_hour'], 'cents')} per trip hour.",
+         f"Revenue per trip hour by trip type and time band, excluding tips | {about}"),
+    ]
+
+
 # ---- The cover and the sidebar -----------------------------------------------
 
 
@@ -534,14 +640,18 @@ def go_to(screen: str) -> None:
 
 def cover() -> None:
     brand.banner()
-    _, middle, _ = st.columns([1, 1, 1])
-    middle.button("See when to roll", on_click=go_to, args=("When",), type="primary",
-                  icon=":material/local_taxi:", width="stretch")
+    _, left, right, _ = st.columns([1, 1, 1, 1])
+    left.button("See when to roll", on_click=go_to, args=("When",), type="primary",
+                icon=":material/local_taxi:", width="stretch")
+    right.button("See the key takeaways", on_click=go_to, args=("Key takeaways",),
+                 icon=":material/checklist:", width="stretch")
     brand.brief()
 
 
-# The app opens on the cover; then every screen in design.md's order.
-SCREENS = {"The brief": cover, "When": when, "Where": where, "Seasons": seasons, "Money": money}
+# The app opens on the cover, then the key takeaways (what to do, in one place);
+# then every screen in design.md's order, as the evidence behind them.
+SCREENS = {"The brief": cover, "Key takeaways": takeaways, "When": when, "Where": where,
+           "Seasons": seasons, "Money": money}
 
 db.get_engine()  # a connection problem shows at once, even on the cover
 logo_spot = st.sidebar.container()
