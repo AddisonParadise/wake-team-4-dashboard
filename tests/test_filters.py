@@ -49,7 +49,7 @@ def dropdown(at, label: str):
 def everything_but_question5(at) -> dict:
     """Every other figure on screen 2: tiles, question 4 bars, map, routes, headlines."""
     def is_q5(words: str) -> bool:
-        return words.startswith(("Weekdays", "Weekends")) or "top 10 pickup zones" in words
+        return words.startswith("Top 10 pickup zones:") or "top 10 pickup zones" in words
 
     return {
         "tiles": [(m.label, m.value) for m in at.metric],
@@ -72,7 +72,7 @@ def check_question5(at, engine, day_type: str, band: str) -> None:
     assert zone_ids == [zone for zone, _ in top10]
     assert [round(float(v), 1) for v in rows["Trips per day"]] == [
         round(trips / n_dates, 1) for _, trips in top10]
-    assert has_headline(at, f"{day_type}s {band}")
+    assert has_headline(at, f"Top 10 pickup zones: {day_type}s, ")
 
 
 def test_ac9_only_question5_table_changes(where_app, engine):
@@ -81,7 +81,8 @@ def test_ac9_only_question5_table_changes(where_app, engine):
 
     # spec.md screen 2: the choices, and the defaults the screen opens on.
     assert list(day_type.options) == ["Weekday", "Weekend"]
-    assert list(time_band.options) == ["6-10am", "10am-4pm", "4-8pm", "8pm-6am"]
+    assert list(time_band.options) == ["Morning Rush (6am-10am)", "Midday (10am-4pm)",
+                                       "Evening Rush (4pm-8pm)", "Nighttime (8pm-6am)"]
     assert (day_type.value, time_band.value) == ("Weekday", "4-8pm")
     check_question5(at, engine, "Weekday", "4-8pm")
     before = everything_but_question5(at)
@@ -128,7 +129,7 @@ def everything_but_the_map(at) -> dict:
     """Every other figure on screen 2: tiles, question 4 bars, question 5 table,
     routes, and every headline and note except the map's own."""
     def is_map(words: str) -> bool:
-        return " has the most " in words or words.startswith("Trips by taxi zone")
+        return words.endswith(" by taxi zone") or words.startswith("Trips by taxi zone")
 
     return {
         "tiles": [(m.label, m.value) for m in at.metric],
@@ -161,7 +162,7 @@ def test_ac20_map_switch_to_dropoffs(where_app, engine):
     assert trips[75] == 30_067
     assert trips[56] == 1_870  # Corona, zones 56 and 57 together
     assert not set(zones) & {57, 104, 105, 264, 265}
-    assert has_headline(at, "East Harlem South has the most drop-offs", "30,067")
+    assert has_headline(at, "Drop-offs by taxi zone")
 
     # Reconciliation: every area equals an independent drop-off count.
     assert trips == area_counts(engine, "dropoff_zone_id")
@@ -228,7 +229,7 @@ def test_ac12_screen3_ignores_filters():
     untouched = seasons_figures(screen3())
 
     at = open_screen("When")
-    for screen in ("When", "Where", "Money"):
+    for screen in ("When", "Where", "Revenue"):
         go_to(at, screen)
         date_picker(at).set_value(YEAR_2024).run()
         assert not at.exception, at.exception
@@ -242,7 +243,7 @@ def test_ac12_screen3_ignores_filters():
 
 
 def test_ac15_2024_range_on_screen4(engine):
-    at = open_screen("Money")
+    at = open_screen("Revenue")
     date_picker(at).set_value(YEAR_2024).run()
     assert not at.exception, at.exception
 
@@ -267,7 +268,7 @@ def test_date_range_changes_only_its_own_screen():
     date_picker(at).set_value(YEAR_2024).run()
     assert tuple(date_picker(at).value) == YEAR_2024
 
-    for screen in ("Where", "Money"):
+    for screen in ("Where", "Revenue"):
         go_to(at, screen)
         assert tuple(date_picker(at).value) == default, f"{screen} took When's range"
         assert any("1 Oct 2025 - 30 Sep 2026" in c.value for c in at.caption), screen
@@ -313,7 +314,7 @@ def test_ac2_airport_filter_screen1(engine):
     busiest = max(on_screen.values())
     assert on_screen[4, 17] == busiest
     assert list(on_screen.values()).count(busiest) == 1
-    assert has_headline(at, "Thursday 5pm", "10.8")
+    assert has_headline(at, "Average trips per hour, by day and hour")
     assert any("1 Oct 2025 - 30 Sep 2026 | Airport" in c.value for c in at.caption)
 
     # Reconciliation: every slot equals the independent Airport average (0 if none).
@@ -389,7 +390,7 @@ def test_trip_type_changes_only_its_own_screen():
     assert trip_type(at).value == "All trips", "Where took When's trip type"
     assert not any("| Airport" in c.value for c in at.caption)
 
-    go_to(at, "Money")
+    go_to(at, "Revenue")
     assert not [s for s in at.sidebar.selectbox if s.label == "Trip type"]
 
 

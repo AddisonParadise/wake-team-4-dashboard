@@ -37,6 +37,9 @@ PAPER_MAP = {"version": 8, "sources": {}, "layers": [
     {"id": "page", "type": "background", "paint": {"background-color": "#FFFDF7"}}]}
 FONT = "Overpass, sans-serif"
 DEMAND = [[0, "#FFF0C4"], [0.5, YELLOW], [1, ACCENT]]  # pale, cab yellow, asphalt
+# Speed: near-white to near-black in even steps, so close values still look different.
+GRAYS = [[0, "#F7F6F3"], [0.25, "#D2D0CB"], [0.5, "#9C9A95"], [0.75, "#5E6166"],
+         [1, "#1E2227"]]
 
 # d3 formats for chart labels, Python formats for headline numbers. Money
 # under $10 keeps its cents: a $5.65 average order must not read as $6.
@@ -124,7 +127,8 @@ def ranked_bar(
 ) -> go.Figure:
     """Items ranked by size: horizontal bars drawn as roads, largest at the top.
 
-    The road is exactly as long as the value, with a cab's nose at its end.
+    The road is exactly as long as the value. Only the largest road carries a
+    cab, so the eye goes to the leader and the other roads stay plain.
 
     The highlighted item (the largest, unless named) gets the accent color;
     the rest stay neutral. Each bar carries its value, so the chart needs no
@@ -143,6 +147,7 @@ def ranked_bar(
     road, cab = 30 / row, 32 / row  # heights, as shares of a row
     shared = {"xref": "x", "yref": "y", "yanchor": "middle", "layer": "above",
               "sizing": "stretch"}
+    leader = data.iloc[0][label]
     for name, amount in zip(data[label], data[value].astype(float)):
         lines = (ACCENT, YELLOW) if name == focus else (NEUTRAL, "#FFFFFF")
         fig.add_layout_image(source=brand.road(*lines), x=0, y=name, xanchor="left",
@@ -150,11 +155,13 @@ def ranked_bar(
         # On a road too short to hold it, the cab would hide the road's length,
         # so it has just driven off the end instead.
         short = amount < 0.22 * longest
-        fig.add_layout_image(source=brand.CAB_AT_START if short else brand.CAB_AT_END,
-                             x=amount, y=name, xanchor="left" if short else "right",
-                             sizex=longest, sizey=cab, **shared)
+        if name == leader:
+            fig.add_layout_image(source=brand.CAB_AT_START if short else brand.CAB_AT_END,
+                                 x=amount, y=name, xanchor="left" if short else "right",
+                                 sizex=longest, sizey=cab, **shared)
         fig.add_annotation(x=amount, y=name, showarrow=False, xanchor="left",
-                           xshift=cab * row * brand.CAB_ASPECT + 6 if short else 6,
+                           xshift=cab * row * brand.CAB_ASPECT + 6
+                           if short and name == leader else 6,
                            text=f"<b>{fmt(amount, _kind(kind, longest))}</b>")
         # Names sit above the roads, so the roads get the chart's full width.
         fig.add_annotation(x=0, y=name, showarrow=False, xanchor="left", yanchor="bottom",
@@ -252,17 +259,23 @@ def heat_map(
 
     Rows come in the order they are drawn, top first.
 
-    A missing value stays blank. shade is the darkest color; unless named, the
-    grid runs from pale through cab yellow to asphalt.
+    A missing value stays blank. shade="gray" runs from near-white to near-black
+    in even steps, so neighboring blocks are easy to tell apart; unless named,
+    the grid runs from pale through cab yellow to asphalt.
+    A gap separates Friday from Saturday, weekdays from the weekend.
     """
     across, down = list(dict.fromkeys(df[x])), list(dict.fromkeys(df[y]))
     grid = df.pivot(index=y, columns=x, values=value).loc[down, across]
     fig = go.Figure(go.Heatmap(
         z=grid.to_numpy(dtype=float), x=across, y=down, xgap=2, ygap=2,
-        colorscale=[[0, "#F1EFEA"], [1, shade]] if shade else DEMAND, reversescale=dark_is_low, hoverongaps=False,
+        colorscale=GRAYS if shade else DEMAND, reversescale=dark_is_low, hoverongaps=False,
         colorbar={"thickness": 12, "outlinewidth": 0},
         hovertemplate=f"%{{y}} %{{x}}: %{{z:{_D3[kind]}}}<extra></extra>",
     ))
+    if "Friday" in down and "Saturday" in down:  # a band of page color between them
+        middle = (down.index("Friday") + down.index("Saturday")) / 2
+        fig.add_shape(type="line", xref="paper", x0=0, x1=1, yref="y", y0=middle, y1=middle,
+                      line={"color": "#FFFDF7", "width": 8}, layer="above")
     fig.update_yaxes(autorange="reversed", showgrid=False)
     fig.update_xaxes(showgrid=False)
     return _house(fig, height=320)
@@ -270,6 +283,7 @@ def heat_map(
 
 def zone_map(
     df: pd.DataFrame, zones: dict, zone_id: str, label: str, value: str,
+    dot_says: str = "Most trips",
 ) -> go.Figure:
     """Trips by taxi zone, darker for more, with the busiest zone labeled.
 
@@ -304,17 +318,30 @@ def zone_map(
         hovertemplate="%{customdata[0]}: %{customdata[1]:,.0f}<extra></extra>",
     ))
     zoom, center = 9.55, {"lat": 40.71, "lon": -73.97}
-    # The label sits a fixed number of pixels from the map's center, so the
-    # map does not drag or zoom (which also leaves the wheel free to scroll).
+    # The busiest zone carries a yellow dot ringed in ink, a point on the map,
+    # so it stays on its zone when the reader drags or zooms. Its name and count
+    # go in the caption, where they are easy to read (map text cannot be).
     top = df.loc[df[value].idxmax()]
-    right, up = _pixels_from(center, _middle(areas[int(top[zone_id])]), zoom)
-    fig.add_annotation(
-        x=0.5, y=0.5, xref="paper", yref="paper", xshift=right, yshift=up,
-        text=f"<b>{top[label]}</b><br>{fmt(top[value], 'count')} trips",
-        ax=-130, ay=-40, xanchor="right", align="right",
-        arrowhead=2, arrowcolor=TEXT, bgcolor="#FFFDF7", font={"color": TEXT, "size": 15},
-    )
-    fig.update_layout(dragmode=False, map={"style": PAPER_MAP, "zoom": zoom, "center": center})
+    lon, lat = _middle(areas[int(top[zone_id])])
+    dot = f"{dot_says}: {top[label]}, {fmt(top[value], 'count')}"
+    # Hovering a zone names it, with its count: an unseen point in each zone's
+    # middle carries the label (the shaded areas alone do not answer hover).
+    rest = df[df[zone_id] != top[zone_id]]
+    rest = rest[rest[zone_id].astype(int).isin(areas)]
+    middles = [_middle(areas[int(z)]) for z in rest[zone_id]]
+    fig.add_trace(go.Scattermap(
+        lon=[m[0] for m in middles], lat=[m[1] for m in middles], mode="markers",
+        marker={"size": 22, "color": "rgba(0,0,0,0)"},
+        customdata=rest[[label, value]],
+        hovertemplate="%{customdata[0]}: %{customdata[1]:,.0f}<extra></extra>",
+    ))
+    for size, color in ((18, TEXT), (11, YELLOW)):
+        fig.add_trace(go.Scattermap(lon=[lon], lat=[lat], mode="markers",
+                                    marker={"size": size, "color": color},
+                                    hovertemplate=f"Yellow dot = {dot}<extra></extra>"))
+    fig.update_layout(hoverlabel={"bgcolor": "#FFFDF7", "bordercolor": TEXT,
+                                  "font": {"color": TEXT, "size": 14, "family": FONT}})
+    fig.update_layout(dragmode="pan", map={"style": PAPER_MAP, "zoom": zoom, "center": center})
     return _house(fig, height=730)
 
 
@@ -336,22 +363,14 @@ def _middle(parts: list) -> tuple[float, float]:
     return best[1], best[2]
 
 
-def _pixels_from(center: dict, point: tuple[float, float], zoom: float) -> tuple[float, float]:
-    """How far right of and above the map's center a point is drawn."""
-    world = 512 * 2 ** zoom
+def show(fig: go.Figure, zoomable: bool = False) -> None:
+    """Put a chart on the page, full width, without the toolbar.
 
-    def height(lat: float) -> float:
-        return math.asinh(math.tan(math.radians(lat))) / (2 * math.pi) * world
-
-    right = (point[0] - center["lon"]) / 360 * world
-    return right, height(point[1]) - height(center["lat"])
-
-
-def show(fig: go.Figure) -> None:
-    """Put a chart on the page, full width, without the toolbar."""
-    st.plotly_chart(fig, width="stretch", theme=None, config={
-        "displayModeBar": False, "scrollZoom": False,
-    })
+    zoomable (maps only): the mouse wheel or a trackpad pinch zooms the map,
+    and double-click resets it.
+    """
+    config = {"displayModeBar": False, "scrollZoom": zoomable}
+    st.plotly_chart(fig, width="stretch", theme=None, config=config)
 
 
 def nothing_to_show(what: str = "these filters") -> None:

@@ -89,6 +89,33 @@ h3 {{ margin-top: 1.6rem; padding-top: 1.5rem !important; border-top: 2px solid 
   font-variant-numeric: tabular-nums; letter-spacing: .03em; margin: .25rem 0 .4rem; }}
 /* Sidebar */
 [data-testid="stSidebar"] {{ border-right: 3px solid {INK}; }}
+/* Screens: each a full-width button, no radio dot; the open one in ink.
+   The list's last choice, Recommendations, is hidden here: its own button
+   sits at the bottom of the sidebar, below the filters. */
+[data-testid="stSidebar"] [data-testid="stRadio"] [data-testid="stWidgetLabel"] {{ display: none; }}
+[data-testid="stSidebar"] [data-testid="stRadio"],
+[data-testid="stSidebar"] [data-testid="stRadio"] > div {{ width: 100%; }}
+[data-testid="stSidebar"] [data-testid="stRadioGroup"] {{ display: flex; flex-direction: column;
+  gap: .45rem; width: 100%; }}
+[data-testid="stSidebar"] [data-testid="stRadioGroup"] > * {{ width: 100%; margin: 0; }}
+[data-testid="stSidebar"] [data-testid="stRadioGroup"] > *:last-child {{ display: none; }}
+[data-testid="stSidebar"] [data-testid="stRadioOption"] {{ display: flex; width: 100%;
+  box-sizing: border-box; margin: 0; padding: .6rem .9rem; border: 2px solid {INK};
+  border-radius: 6px; background: #FFFDF7; cursor: pointer; }}
+[data-testid="stSidebar"] [data-testid="stRadioOption"] p {{ font-weight: 700; font-size: 1rem; }}
+[data-testid="stSidebar"] [data-testid="stRadioOption"]:hover {{ background: #FFF0C4; }}
+[data-testid="stSidebar"] [data-testid="stRadioOption"] > div > div:first-child {{ display: none; }}
+[data-testid="stSidebar"] [data-testid="stRadioOption"] > div {{ padding: 0; flex: 1;
+  display: flex; justify-content: center; }}
+[data-testid="stSidebar"] [data-testid="stRadioOption"] * {{ text-align: center; }}
+[data-testid="stSidebar"] [data-testid="stRadioOption"] {{ justify-content: center; }}
+[data-testid="stSidebar"] [data-testid="stRadioOption"][data-selected="true"] {{ background: {INK}; }}
+[data-testid="stSidebar"] [data-testid="stRadioOption"][data-selected="true"] * {{ color: {YELLOW}; }}
+/* The Recommendations button, pushed to the foot of the sidebar. */
+[data-testid="stSidebar"] .st-key-to_recommendations {{ margin-top: 3rem;
+  padding-top: 1rem; border-top: 2px solid {INK}; }}
+[data-testid="stSidebar"] .st-key-to_recommendations button {{ width: 100%;
+  border: 2px solid {INK}; font-weight: 700; }}
 [data-testid="stSidebar"] [data-testid="stElementToolbar"] {{ display: none; }}
 [data-testid="stSidebar"] [data-testid="stCaptionContainer"] {{ color: {INK}; opacity: 1; }}
 [data-testid="stSidebar"] [data-testid="stDateInput"] * {{ font-size: .78rem; }}
